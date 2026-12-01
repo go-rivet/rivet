@@ -194,7 +194,7 @@ func createIssue2853Fixture(tb testing.TB, dir string, fileCount int, fileSize i
 	tb.Helper()
 
 	taskfile := strings.Join([]string{
-		"version: '3'",
+		"version: '42'",
 		"",
 		"tasks:",
 		"",
