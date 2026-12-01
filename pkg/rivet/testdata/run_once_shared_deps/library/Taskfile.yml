@@ -1,9 +1,0 @@
-version: '3'
-tasks:
-  build:
-    run: once
-    cmds:
-      - echo "build library"
-    transform:
-      matches:
-        - src/**/*

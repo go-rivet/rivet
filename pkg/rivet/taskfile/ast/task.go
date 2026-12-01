@@ -13,34 +13,31 @@ import (
 
 // Task represents a task
 type Task struct {
-	Task          string `json:"-"`
-	Lua           string
-	Cmds          []*Cmd
-	Deps          []*Dep
-	Label         string
-	Desc          string
-	Prompt        Prompt
-	Summary       string
-	Requires      *Requires
-	Aliases       []string
-	Transform     *Transform
-	Status        []string
-	Preconditions []*Precondition
-	Dir           string
-	Set           []string
-	Shopt         []string
-	Vars          *Vars
-	Dotenv        []string
-	Interactive   bool
-	Internal      bool
-	Prefix        string `json:"-"`
-	IgnoreError   bool
-	Run           string
-	Platforms     []*Platform
-	If            string
-	Watch         bool
-	Location      *Location
-	Failfast      bool
+	Task        string `json:"-"`
+	Lua         string
+	Cmds        []*Cmd
+	Deps        []*Dep
+	Label       string
+	Desc        string
+	Prompt      Prompt
+	Summary     string
+	Requires    *Requires
+	Aliases     []string
+	Transform   *Transform
+	Dir         string
+	Set         []string
+	Shopt       []string
+	Vars        *Vars
+	Dotenv      []string
+	Interactive bool
+	Internal    bool
+	Prefix      string `json:"-"`
+	IgnoreError bool
+	Run         string
+	Platforms   []*Platform
+	Watch       bool
+	Location    *Location
+	Failfast    bool
 	// Populated during merging
 	Namespace            string `json:"-"`
 	IncludeVars          *Vars
@@ -132,8 +129,12 @@ func (t *Task) UnmarshalYAML(node *yaml.Node) error {
 				t.Summary = valNode.Value
 			case "dir":
 				t.Dir = valNode.Value
-			case "if":
-				t.If = valNode.Value
+			case "for", "if", "status", "preconditions":
+				return unsupportedControlField(keyNode, keyNode.Value)
+			case "lua":
+				if err := valNode.Decode(&t.Lua); err != nil {
+					return errors.NewTaskfileDecodeError(err, valNode)
+				}
 			case "run":
 				t.Run = valNode.Value
 			case "prefix":
@@ -156,10 +157,6 @@ func (t *Task) UnmarshalYAML(node *yaml.Node) error {
 				_ = valNode.Decode(&t.Requires)
 			case "transform":
 				_ = valNode.Decode(&t.Transform)
-			case "status":
-				_ = valNode.Decode(&t.Status)
-			case "preconditions":
-				_ = valNode.Decode(&t.Preconditions)
 			case "platforms":
 				_ = valNode.Decode(&t.Platforms)
 			case "shopt":
@@ -171,21 +168,25 @@ func (t *Task) UnmarshalYAML(node *yaml.Node) error {
 			case "aliases":
 				_ = valNode.Decode(&t.Aliases)
 			case "deps":
-				_ = valNode.Decode(&t.Deps)
+				if err := valNode.Decode(&t.Deps); err != nil {
+					return err
+				}
 			case "sources":
 				_ = valNode.Decode(&sources)
 			case "generates":
 				_ = valNode.Decode(&generates)
 			case "cmds":
-				if err := valNode.Decode(&t.Cmds); err == nil {
-					hasCmds = true
+				if err := valNode.Decode(&t.Cmds); err != nil {
+					return err
 				}
+				hasCmds = true
 			case "cmd":
 				var cmd Cmd
-				if err := valNode.Decode(&cmd); err == nil {
-					singleCmd = &cmd
-					hasCmd = true
+				if err := valNode.Decode(&cmd); err != nil {
+					return err
 				}
+				singleCmd = &cmd
+				hasCmd = true
 			}
 		}
 
@@ -225,8 +226,6 @@ func (t *Task) DeepCopy() *Task {
 		Summary:              t.Summary,
 		Aliases:              deepcopy.Slice(t.Aliases),
 		Transform:            t.Transform.DeepCopy(),
-		Status:               deepcopy.Slice(t.Status),
-		Preconditions:        deepcopy.Slice(t.Preconditions),
 		Dir:                  t.Dir,
 		Set:                  deepcopy.Slice(t.Set),
 		Shopt:                deepcopy.Slice(t.Shopt),
@@ -240,7 +239,6 @@ func (t *Task) DeepCopy() *Task {
 		IncludeVars:          t.IncludeVars.DeepCopy(),
 		IncludedTaskfileVars: t.IncludedTaskfileVars.DeepCopy(),
 		Platforms:            deepcopy.Slice(t.Platforms),
-		If:                   t.If,
 		Location:             t.Location.DeepCopy(),
 		Requires:             t.Requires.DeepCopy(),
 		Namespace:            t.Namespace,

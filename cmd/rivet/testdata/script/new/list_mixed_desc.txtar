@@ -1,0 +1,19 @@
+rivet --list-all
+stdout '\* doo:'
+stdout '\* foo: +foo has desc and label'
+stdout '\* voo:'
+rivet --list
+stdout '\* foo: +foo has desc and label'
+! stdout '\* doo:'
+! stdout '\* voo:'
+
+-- Taskfile.yml --
+version: '42'
+tasks:
+  foo:
+    label: "foobar"
+    desc: "foo has desc and label"
+  voo:
+    label: "voo has no desc"
+  doo:
+    label: "doo has desc, no label"

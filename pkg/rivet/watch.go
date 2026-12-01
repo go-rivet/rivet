@@ -155,7 +155,7 @@ func (e *Executor) watchTasks(calls ...*Call) error {
 				cancel()
 				wg.Wait() // This is the single wait point, for the entry loop and the following loop.
 
-				e.Compiler.ResetCache()
+				e.resetDynamicVarCache()
 				// Each watch-triggered restart is a distinct execution, so it gets its own trace.
 				ctx, cancel = context.WithCancel(rlog.WithTrace(e.ctx, rlog.NewTraceID(), "", ""))
 				defer cancel()

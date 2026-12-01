@@ -1,0 +1,8 @@
+rivet
+! stdout .
+! stderr .
+
+-- Taskfile.yml --
+version: '42'
+tasks:
+  default:

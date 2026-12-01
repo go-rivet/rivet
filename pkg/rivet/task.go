@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"maps"
 	"os"
 	"runtime"
 	"slices"
@@ -247,14 +246,6 @@ func (e *Executor) RunTask(ctx context.Context, call *Call) (runErr error) {
 			rlog.Warnf(ctx, "task: cannot make directory %q: %v\n", t.Dir, err)
 		}
 	}
-	if e.TaskfileDAG == nil {
-		call.TaskDotenv.Files = t.Dotenv
-		if changed, err := call.TaskDotenv.Load(t.Dir, nil, nil); err != nil {
-			return err
-		} else if changed {
-			timestampCache.clear()
-		}
-	}
 	t, err = e.compiledTaskWithTimestampCache(call, true, timestampCache)
 	if err != nil {
 		return err
@@ -264,18 +255,6 @@ func (e *Executor) RunTask(ctx context.Context, call *Call) (runErr error) {
 		return err
 	}
 	taskEnv := env.GetFromVars(shellVars)
-
-	// Check if condition after CompiledTask so dynamic variables are resolved
-	if strings.TrimSpace(t.If) != "" {
-		if err := execext.RunCommand(ctx, &execext.RunCommandOptions{
-			Command: t.If,
-			Dir:     t.Dir,
-			Env:     taskEnv,
-		}); err != nil {
-			rlog.Debugf(ctx, "task: if condition not met - skipped: %q\n", call.Task)
-			return nil
-		}
-	}
 
 	if err := e.areTaskRequiredVarsSet(t); err != nil {
 		return err
@@ -329,20 +308,6 @@ func (e *Executor) RunTask(ctx context.Context, call *Call) (runErr error) {
 			if err := e.runDeps(ctx, t, call, taskEnv); err != nil {
 				return err
 			}
-			if changed, err := call.TaskDotenv.Load(t.Dir, nil, nil); err != nil {
-				return err
-			} else if changed {
-				timestampCache.clear()
-				t, err = e.compiledTaskWithTimestampCache(call, true, timestampCache)
-				if err != nil {
-					return err
-				}
-				shellVars, err = e.shellVars(ctx, t, call)
-				if err != nil {
-					return err
-				}
-				taskEnv = env.GetFromVars(shellVars)
-			}
 		}
 
 		skipFingerprinting := e.ForceAll || (!call.Indirect && e.Force)
@@ -353,18 +318,12 @@ func (e *Executor) RunTask(ctx context.Context, call *Call) (runErr error) {
 
 			shellTask := *t
 			shellTask.Vars = shellVars
-			preCondMet, err := e.areTaskPreconditionsMet(ctx, &shellTask)
-			if err != nil {
-				return err
-			}
-
 			// Get the fingerprinting method to use
 			fingerprintOptions := []fingerprint.CheckerOption{
 				fingerprint.WithTempDir(e.TempDir.Fingerprint),
 				fingerprint.WithDry(e.Dry),
 			}
-			if timestampCache.snapshot != nil && len(t.Deps) == 0 && len(t.Status) == 0 &&
-				len(t.Preconditions) == 0 && strings.TrimSpace(t.If) == "" {
+			if timestampCache.snapshot != nil && len(t.Deps) == 0 {
 				fingerprintOptions = append(fingerprintOptions, fingerprint.WithTimestampSourceSnapshot(timestampCache.snapshot))
 			}
 			upToDate, err := fingerprint.IsTaskUpToDate(ctx, &shellTask, fingerprintOptions...)
@@ -372,7 +331,7 @@ func (e *Executor) RunTask(ctx context.Context, call *Call) (runErr error) {
 				return err
 			}
 
-			if upToDate && preCondMet {
+			if upToDate {
 				name := t.Name()
 				if e.OutputStyle.Name == "prefixed" {
 					name = t.Prefix
@@ -548,7 +507,6 @@ func (e *Executor) runDeferred(taskCtx context.Context, t *ast.Task, call *Call,
 	cmd.Cmd = templater.ReplaceWithExtra(cmd.Cmd, cache, extra)
 	cmd.Lua = templater.ReplaceWithExtra(cmd.Lua, cache, extra)
 	cmd.Task = templater.ReplaceWithExtra(cmd.Task, cache, extra)
-	cmd.If = templater.ReplaceWithExtra(cmd.If, cache, extra)
 	cmd.Vars = templater.ReplaceVarsWithExtra(cmd.Vars, cache, extra)
 
 	if err := cache.Err(); err != nil {
@@ -562,18 +520,6 @@ func (e *Executor) runDeferred(taskCtx context.Context, t *ast.Task, call *Call,
 
 func (e *Executor) runCommand(ctx context.Context, t *ast.Task, call *Call, i int, taskEnv []string) (err error) {
 	cmd := t.Cmds[i]
-
-	// Check if condition for any command type
-	if strings.TrimSpace(cmd.If) != "" {
-		if err := execext.RunCommand(ctx, &execext.RunCommandOptions{
-			Command: cmd.If,
-			Dir:     t.Dir,
-			Env:     taskEnv,
-		}); err != nil {
-			rlog.Debugf(ctx, "task: [%s] if condition not met - skipped\n", t.Name())
-			return nil
-		}
-	}
 
 	switch {
 	case cmd.Task != "":
@@ -595,19 +541,13 @@ func (e *Executor) runCommand(ctx context.Context, t *ast.Task, call *Call, i in
 		if e.Dry && (e.SuperDry || ctx.Value(taskLuaKey{}) != true) {
 			return nil
 		}
-		vars, err := e.taskVars(t, call, e.TaskfileDAG != nil)
+		vars, err := e.taskVars(t, call, true)
 		if err != nil {
 			return fmt.Errorf("task: failed to get variables: %w", err)
 		}
-		luaVars := vars.ToCacheMap()
-		luaCtx := map[string]any{}
-		if e.TaskfileDAG != nil {
-			var scopes map[string]any
-			luaVars, scopes, err = e.v42LuaVars(t, call, vars)
-			if err != nil {
-				return fmt.Errorf("task: failed to get Lua variables: %w", err)
-			}
-			maps.Copy(luaCtx, scopes)
+		luaVars, luaCtx, err := e.v42LuaVars(t, call, vars)
+		if err != nil {
+			return fmt.Errorf("task: failed to get Lua variables: %w", err)
 		}
 		if t.Transform != nil {
 			sources, err := globMatches(t.Dir, t.Transform.Matches)
@@ -651,12 +591,9 @@ func (e *Executor) runCommand(ctx context.Context, t *ast.Task, call *Call, i in
 				for k, v := range taskVars {
 					callVars.Set(k, ast.Var{Value: v})
 				}
-				taskfile := ""
-				if e.TaskfileDAG != nil {
-					taskfile = taskfileLocation(t)
-					if t.Namespace != "" {
-						taskName = namespace.QualifyTaskReference(taskName, t.Namespace)
-					}
+				taskfile := taskfileLocation(t)
+				if t.Namespace != "" {
+					taskName = namespace.QualifyTaskReference(taskName, t.Namespace)
 				}
 				reacquire := e.releaseConcurrencyLimit()
 				defer reacquire()
@@ -810,21 +747,21 @@ func (e *Executor) FindMatchingTasks(call *Call) ([]*MatchingTask, error) {
 	normalizeTaskCallScope(call)
 	if entries := e.TaskfileDAG.Resolve(call.Task, call.Taskfile); len(entries) > 0 {
 		for _, entry := range entries {
-			if e.TaskfileDAG == nil || validTaskName(entry.Task) {
+			if validTaskName(entry.Task) {
 				return []*MatchingTask{{Task: entry.Task}}, nil
 			}
 		}
 	}
 	// If there is a direct match, return it
 	if task, ok := e.Taskfile.Tasks.Get(call.Task); ok {
-		if e.TaskfileDAG == nil || validTaskName(task) {
+		if validTaskName(task) {
 			matchingTasks = append(matchingTasks, &MatchingTask{Task: task, Wildcards: nil})
 			return matchingTasks, nil
 		}
 	}
 	var aliasedTasks []string
 	for task := range e.Taskfile.Tasks.Values(nil) {
-		if (e.TaskfileDAG == nil || validTaskName(task)) && slices.Contains(task.Aliases, call.Task) {
+		if validTaskName(task) && slices.Contains(task.Aliases, call.Task) {
 			aliasedTasks = append(aliasedTasks, task.Task)
 			matchingTasks = append(matchingTasks, &MatchingTask{Task: task, Wildcards: nil})
 		}
@@ -844,7 +781,7 @@ func (e *Executor) FindMatchingTasks(call *Call) ([]*MatchingTask, error) {
 
 	// Attempt a wildcard match
 	for _, value := range e.Taskfile.Tasks.All(nil) {
-		if e.TaskfileDAG == nil || validTaskName(value) {
+		if validTaskName(value) {
 			if match, wildcards := value.WildcardMatch(call.Task); match {
 				matchingTasks = append(matchingTasks, &MatchingTask{
 					Task:      value,

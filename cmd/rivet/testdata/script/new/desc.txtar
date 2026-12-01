@@ -1,0 +1,16 @@
+rivet --list
+stdout 'build.*Multi-line escription with alias'
+stdout 'test.*Single line description with alias'
+
+-- Taskfile.yml --
+version: '42'
+tasks:
+  build:
+    aliases: [b]
+    desc: |
+      Multi-line escription with alias which is super long long long long long long
+      another line
+      third line long long long long long long long long
+  test:
+    aliases: [t]
+    desc: Single line description with alias

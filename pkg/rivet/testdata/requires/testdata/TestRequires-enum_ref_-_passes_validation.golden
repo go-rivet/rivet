@@ -1,2 +1,0 @@
-task: [validation-var-ref] echo "dev"
-dev

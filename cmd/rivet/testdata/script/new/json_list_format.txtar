@@ -1,0 +1,19 @@
+rivet --list --json
+stdout '"name": "foobar"'
+stdout '"task": "foo"'
+stdout '"desc": "task description"'
+stdout '"summary": ""'
+stdout '"aliases": \[\]'
+stdout '"up_to_date": false'
+stdout '"line": 4'
+stdout '"column": 3'
+stdout '"taskfile": ".*Taskfile.yml"'
+stdout '"location": ".*Taskfile.yml"'
+
+-- Taskfile.yml --
+version: '42'
+
+tasks:
+  foo:
+    label: "foobar"
+    desc: "task description"

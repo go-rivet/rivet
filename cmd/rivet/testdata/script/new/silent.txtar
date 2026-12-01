@@ -1,0 +1,82 @@
+# Exercise the old fixture's calls and dependencies; v42 does not apply silent.
+rivet silent
+stdout -count=1 '^ran$'
+rivet chatty
+stdout -count=1 '^ran$'
+rivet task-test-silent-calls-chatty-non-silenced
+stdout -count=1 '^ran$'
+rivet task-test-silent-calls-chatty-silenced
+stdout -count=1 '^ran$'
+rivet task-test-no-cmds-calls-chatty-silenced
+stdout -count=1 '^ran$'
+rivet task-test-chatty-calls-chatty-non-silenced
+stdout -count=2 '^ran$'
+rivet task-test-chatty-calls-chatty-silenced
+stdout -count=2 '^ran$'
+rivet task-test-chatty-calls-silenced-cmd
+stdout -count=1 '^ran$'
+rivet task-test-is-silent-depends-on-chatty-non-silenced
+stdout -count=2 '^ran$'
+rivet task-test-is-silent-depends-on-chatty-silenced
+stdout -count=2 '^ran$'
+rivet task-test-is-chatty-depends-on-chatty-silenced
+stdout -count=2 '^ran$'
+
+-- Taskfile.yml --
+version: '42'
+tasks:
+  silent:
+    desc: silent
+    silent: true
+    cmds: [echo ran]
+  chatty:
+    desc: chatty
+    silent: false
+    cmds: [echo ran]
+  task-test-silent-calls-chatty-non-silenced:
+    silent: true
+    cmds:
+      - task: chatty
+  task-test-silent-calls-chatty-silenced:
+    silent: true
+    cmds:
+      - task: chatty
+        silent: true
+  task-test-no-cmds-calls-chatty-silenced:
+    silent: false
+    cmds:
+      - task: chatty
+        silent: true
+  task-test-chatty-calls-chatty-non-silenced:
+    silent: false
+    cmds:
+      - cmd: echo ran
+      - task: chatty
+  task-test-chatty-calls-chatty-silenced:
+    silent: false
+    cmds:
+      - cmd: echo ran
+      - task: chatty
+        silent: true
+  task-test-chatty-calls-silenced-cmd:
+    silent: false
+    cmds:
+      - cmd: echo ran
+        silent: true
+  task-test-is-silent-depends-on-chatty-non-silenced:
+    silent: true
+    deps: [{task: chatty}, {task: silent}]
+  task-test-is-silent-depends-on-chatty-silenced:
+    silent: true
+    deps:
+      - task: chatty
+        silent: true
+      - task: silent
+        silent: false
+  task-test-is-chatty-depends-on-chatty-silenced:
+    silent: false
+    deps:
+      - task: chatty
+        silent: true
+      - task: silent
+        silent: false

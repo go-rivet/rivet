@@ -1,0 +1,16 @@
+[unix] exec sh -c 'rivet -x direct; test "$?" -eq 42'
+[unix] exec sh -c 'rivet -x indirect; test "$?" -eq 42'
+[!unix] ! rivet -x direct
+[!unix] stderr 'exit status 42'
+[!unix] ! rivet -x indirect
+[!unix] stderr 'exit status 42'
+
+-- Taskfile.yml --
+version: '42'
+tasks:
+  direct:
+    cmds:
+      - exit 42
+  indirect:
+    cmds:
+      - task: direct

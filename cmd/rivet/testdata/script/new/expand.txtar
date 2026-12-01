@@ -1,0 +1,15 @@
+mkdir home
+env HOME=$WORK/home USERPROFILE=$WORK/home
+rivet pwd
+cmpenv stdout expected
+
+-- Taskfile.yml --
+version: '42'
+tasks:
+  pwd:
+    cmds:
+      - pwd
+    dir: '~'
+    silent: true
+-- expected --
+$WORK/home

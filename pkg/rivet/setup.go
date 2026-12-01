@@ -2,14 +2,11 @@ package rivet
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
-
-	"github.com/Masterminds/semver/v3"
 
 	"github.com/go-rivet/rivet/internal/env"
 	"github.com/go-rivet/rivet/internal/execext"
@@ -43,21 +40,13 @@ func (e *Executor) Setup(ctx context.Context) error {
 	if err := e.setupOutput(); err != nil {
 		return err
 	}
-	if err := e.setupCompiler(); err != nil {
-		return err
-	}
-	if e.TaskfileDAG != nil {
-		if _, err := e.v42Env(); err != nil {
-			return err
-		}
-	} else {
-		_tv, _ := e.Compiler.GetTaskfileVariables(e.ctx)
-		e.Compiler.TaskfileDotenv.Files = e.Taskfile.Dotenv
-		if _, err := e.Compiler.TaskfileDotenv.Load(e.Dir, _tv, nil); err != nil {
+	if e.UserWorkingDir == "" {
+		e.UserWorkingDir, err = os.Getwd()
+		if err != nil {
 			return err
 		}
 	}
-	if err := e.doVersionChecks(); err != nil {
+	if _, err := e.v42Env(); err != nil {
 		return err
 	}
 	e.setupDefaults()
@@ -118,23 +107,6 @@ func (e *Executor) findV42RootNode(found taskfile.Node) taskfile.Node {
 	return found
 }
 
-func (e *Executor) readTaskfile(node taskfile.Node) error {
-	ctx, cf := context.WithTimeout(e.ctx, e.Timeout)
-	defer cf()
-	reader := e.newTaskfileReader(ctx)
-	graph, err := reader.Read(ctx, node)
-	if err != nil {
-		if errors.Is(err, context.DeadlineExceeded) {
-			return &errors.TaskfileNetworkTimeoutError{URI: node.Location(), Timeout: e.Timeout}
-		}
-		return err
-	}
-	if e.Taskfile, err = graph.Merge(); err != nil {
-		return err
-	}
-	return nil
-}
-
 func (e *Executor) readRootTaskfile(node taskfile.Node) error {
 	ctx, cf := context.WithTimeout(e.ctx, e.Timeout)
 	defer cf()
@@ -152,10 +124,6 @@ func (e *Executor) readRootTaskfile(node taskfile.Node) error {
 		// A file with only namespaced documents is still a valid root.
 		rootTaskfile, others = documents[0], documents[1:]
 	}
-	if !rootTaskfile.Version.Equal(ast.V42) {
-		return e.readTaskfile(node)
-	}
-
 	namespace.QualifyTaskNames(rootTaskfile)
 	e.TaskfileDAG, err = namespace.NewDAG(rootTaskfile)
 	if err != nil {
@@ -280,29 +248,6 @@ func (e *Executor) setupOutput() error {
 	return err
 }
 
-func (e *Executor) setupCompiler() error {
-	if e.UserWorkingDir == "" {
-		var err error
-		e.UserWorkingDir, err = os.Getwd()
-		if err != nil {
-			return err
-		}
-	}
-	e.Compiler = &Compiler{
-		Dir:            e.Dir,
-		Entrypoint:     e.Entrypoint,
-		UserWorkingDir: e.UserWorkingDir,
-		RootDir:        e.RootDir,
-		TaskfileVars:   e.Taskfile.Vars,
-	}
-	if e.TaskfileDAG != nil {
-		// Version 42 Taskfile vars live on the DAG nodes and are resolved on
-		// demand by the templater, not through the ordered legacy vars.
-		e.Compiler.TaskfileVars = nil
-	}
-	return nil
-}
-
 func (e *Executor) setupDefaults() {
 	if e.Taskfile.Run == "" {
 		e.Taskfile.Run = "always"
@@ -327,40 +272,4 @@ func (e *Executor) setupConcurrencyState() {
 	if e.Concurrency > 0 {
 		e.concurrencySemaphore = make(chan struct{}, e.Concurrency)
 	}
-}
-
-func (e *Executor) doVersionChecks() error {
-	if !e.EnableVersionCheck {
-		return nil
-	}
-	// Copy the version to avoid modifying the original
-	schemaVersion := &semver.Version{}
-	*schemaVersion = *e.Taskfile.Version
-
-	// Error if the Taskfile uses a schema version below v3
-	if schemaVersion.LessThan(ast.V3) {
-		return &errors.TaskfileVersionCheckError{
-			URI:           e.Taskfile.Location,
-			SchemaVersion: schemaVersion,
-			Message:       `no longer supported. Please use v3 or above`,
-		}
-	}
-
-	// Get the current version of Task
-	// If we can't parse the version (e.g. when its "devel"), then ignore the current version checks
-	currentVersion, err := semver.NewVersion("v3.0.0")
-	if err != nil {
-		return nil
-	}
-
-	// Error if the Taskfile uses a schema version above the current version of Task
-	if schemaVersion.GreaterThan(currentVersion) && !schemaVersion.Equal(ast.V42) {
-		return &errors.TaskfileVersionCheckError{
-			URI:           e.Taskfile.Location,
-			SchemaVersion: schemaVersion,
-			Message:       fmt.Sprintf(`is greater than the current version of Task (%s)`, currentVersion.String()),
-		}
-	}
-
-	return nil
 }

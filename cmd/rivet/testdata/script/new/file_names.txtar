@@ -1,0 +1,31 @@
+cd yml
+rivet
+cmp output.txt ../expected
+cd ../yaml
+rivet
+cmp output.txt ../expected
+cd ../dist-yml
+rivet
+cmp output.txt ../expected
+cd ../dist-yaml
+rivet
+cmp output.txt ../expected
+
+-- expected --
+hello
+-- yml/Taskfile.yml --
+version: '42'
+tasks:
+  default: echo "hello" > output.txt
+-- yaml/Taskfile.yaml --
+version: '42'
+tasks:
+  default: echo "hello" > output.txt
+-- dist-yml/Taskfile.dist.yml --
+version: '42'
+tasks:
+  default: echo "hello" > output.txt
+-- dist-yaml/Taskfile.dist.yaml --
+version: '42'
+tasks:
+  default: echo "hello" > output.txt

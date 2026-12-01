@@ -1,0 +1,18 @@
+rivet f
+stdout '(?m)^foo$'
+stdout '(?m)^bar$'
+! rivet x
+stderr 'Found multiple tasks \(foo, bar\) that match "x"'
+
+-- Taskfile.yml --
+version: '42'
+tasks:
+  foo:
+    aliases: [f, x]
+    cmds:
+      - echo "foo"
+      - task: b
+  bar:
+    aliases: [b, x]
+    cmds:
+      - echo "bar"

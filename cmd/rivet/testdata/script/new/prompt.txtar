@@ -1,0 +1,12 @@
+rivet --verbose=info --yes foo
+stdout 'Do you want to continue\? \[assuming yes\]'
+stdout '^foo$'
+stderr '\[foo\] echo ''foo'''
+
+-- Taskfile.yml --
+version: '42'
+tasks:
+  foo:
+    prompt: Do you want to continue?
+    cmds:
+      - echo 'foo'

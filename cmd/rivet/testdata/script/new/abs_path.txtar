@@ -1,0 +1,12 @@
+rivet
+cmpenv stdout expected
+
+-- Taskfile.yml --
+version: '42'
+tasks:
+  default:
+    silent: true
+    cmds:
+      - cmd: echo '{{absPath "foo/../bar"}}'
+-- expected --
+$WORK/bar

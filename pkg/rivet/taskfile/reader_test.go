@@ -15,7 +15,7 @@ import (
 func TestReadNodeSelectsSchemaParser(t *testing.T) {
 	t.Parallel()
 
-	for _, version := range []string{"3", "42"} {
+	for _, version := range []string{"42"} {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 
@@ -54,4 +54,28 @@ func TestReadRootDoesNotReadIncludes(t *testing.T) {
 	got, err := NewReader().ReadRoot(context.Background(), node)
 	require.NoError(t, err)
 	require.Equal(t, "one:two", got.Namespace)
+	include, ok := got.Includes.Get("missing")
+	require.True(t, ok)
+	require.Equal(t, "missing.yml", include.Taskfile)
+}
+
+func TestReadDocumentsRejectsV3(t *testing.T) {
+	t.Parallel()
+
+	for name, content := range map[string]string{
+		"single document": "version: 3\n",
+		"later document":  "version: 42\n---\nversion: 3\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			path := filepath.Join(dir, "Taskfile.yml")
+			require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
+			node := &FileNode{baseNode: NewBaseNode(dir), entrypoint: path}
+
+			documents, err := NewReader().ReadDocuments(context.Background(), node)
+			require.ErrorContains(t, err, "is not supported. Please use v42")
+			require.Nil(t, documents)
+		})
+	}
 }

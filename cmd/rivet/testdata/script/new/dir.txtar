@@ -1,0 +1,75 @@
+cd basic
+rivet whereami
+cmpenv stdout ../expected-basic
+cd ../existing
+rivet whereami
+cmpenv stdout ../expected-existing
+cd ../missing
+! exists createme
+rivet whereami
+exists createme
+cmpenv stdout ../expected-missing
+cd ../dynamic-created
+! exists created
+rivet
+exists created
+cmpenv stdout ../expected-created
+cd ../dynamic-parent
+! exists somefolder
+rivet
+exists somefolder
+cmp stdout ../expected-parent
+
+-- expected-basic --
+$WORK/basic
+-- expected-existing --
+$WORK/existing/exists
+-- expected-missing --
+$WORK/missing/createme
+-- expected-created --
+$WORK/dynamic-created/created
+-- expected-parent --
+fubar
+-- basic/Taskfile.yml --
+version: '42'
+tasks:
+  whereami:
+    cmds: [pwd]
+    silent: true
+-- existing/exists/.keep --
+-- existing/Taskfile.yml --
+version: '42'
+tasks:
+  whereami:
+    dir: exists
+    cmds: [pwd]
+    silent: true
+-- missing/Taskfile.yml --
+version: '42'
+tasks:
+  whereami:
+    dir: createme
+    cmds: [pwd]
+    silent: true
+-- dynamic-created/Taskfile.yml --
+version: '42'
+tasks:
+  default:
+    dir: created
+    cmds:
+      - echo {{.TASK_DIR}}
+    vars:
+      TASK_DIR:
+        sh: echo $(pwd)
+-- dynamic-parent/Taskfile.yml --
+version: '42'
+tasks:
+  default:
+    dir: somefolder
+    cmds:
+      - echo {{.MSG}}
+    vars:
+      MSG:
+        sh: cat ../foo.txt
+-- dynamic-parent/foo.txt --
+fubar

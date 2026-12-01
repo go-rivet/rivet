@@ -8,21 +8,15 @@ import (
 	"net/url"
 	"os"
 	"slices"
-	"strconv"
 	"sync"
 	"time"
 
 	"github.com/Masterminds/semver/v3"
-	"github.com/dominikbraun/graph"
 	"go.yaml.in/yaml/v3"
-	"golang.org/x/sync/errgroup"
 
-	"github.com/go-rivet/rivet/internal/env"
 	"github.com/go-rivet/rivet/internal/filepathext"
-	"github.com/go-rivet/rivet/internal/templater"
 	"github.com/go-rivet/rivet/pkg/rivet/errors"
 	"github.com/go-rivet/rivet/pkg/rivet/taskfile/ast"
-	"github.com/go-rivet/rivet/pkg/rivet/taskfile/ast/v42"
 )
 
 const (
@@ -43,10 +37,8 @@ type (
 	ReaderOption interface {
 		ApplyToReader(*Reader)
 	}
-	// A Reader will recursively read Taskfiles from a given [Node] and build a
-	// [ast.TaskfileGraph] from them.
+	// A Reader reads Taskfiles from a given [Node].
 	Reader struct {
-		graph               *ast.TaskfileGraph
 		insecure            bool
 		download            bool
 		offline             bool
@@ -66,7 +58,6 @@ type (
 // options.
 func NewReader(opts ...ReaderOption) *Reader {
 	r := &Reader{
-		graph:               ast.NewTaskfileGraph(),
 		insecure:            false,
 		download:            false,
 		offline:             false,
@@ -247,23 +238,6 @@ func (o *readerCertKeyOption) ApplyToReader(r *Reader) {
 	r.certKey = o.certKey
 }
 
-// Read will read the Taskfile defined by the [Reader]'s [Node] and recurse
-// through any [ast.Includes] it finds, reading each included Taskfile and
-// building an [ast.TaskfileGraph] as it goes. If any errors occur, they will be
-// returned immediately.
-func (r *Reader) Read(ctx context.Context, node Node) (*ast.TaskfileGraph, error) {
-	// Clean up git cache after reading all taskfiles
-	defer func() {
-		_ = CleanGitCache()
-	}()
-
-	if err := r.include(ctx, node); err != nil {
-		return nil, err
-	}
-
-	return r.graph, nil
-}
-
 // ReadRoot reads and parses node without following its includes.
 func (r *Reader) ReadRoot(ctx context.Context, node Node) (*ast.Taskfile, error) {
 	defer func() {
@@ -311,121 +285,6 @@ func (r *Reader) isTrusted(uri string) bool {
 	return slices.Contains(r.trustedHosts, host)
 }
 
-func (r *Reader) include(ctx context.Context, node Node) error {
-	// Create a new vertex for the Taskfile
-	vertex := &ast.TaskfileVertex{
-		URI:      node.Location(),
-		Taskfile: nil,
-	}
-
-	// Add the included Taskfile to the DAG
-	// If the vertex already exists, we return early since its Taskfile has
-	// already been read and its children explored
-	if err := r.graph.AddVertex(vertex); err == graph.ErrVertexAlreadyExists {
-		return nil
-	} else if err != nil {
-		return err
-	}
-
-	// Read and parse the Taskfile from the file and add it to the vertex
-	var err error
-	vertex.Taskfile, err = r.readNode(ctx, node)
-	if err != nil {
-		return err
-	}
-
-	// Create an error group to wait for all included Taskfiles to be read
-	var g errgroup.Group
-
-	// Loop over each included taskfile
-	for _, include := range vertex.Taskfile.Includes.All() {
-		vars := env.GetEnviron()
-		vars.Merge(vertex.Taskfile.Vars, nil)
-		// Start a goroutine to process each included Taskfile
-		g.Go(func() error {
-			cache := &templater.Cache{Vars: vars}
-			include = &ast.Include{
-				Namespace:      include.Namespace,
-				Taskfile:       templater.Replace(include.Taskfile, cache),
-				Dir:            templater.Replace(include.Dir, cache),
-				Optional:       include.Optional,
-				Internal:       include.Internal,
-				Flatten:        include.Flatten,
-				Aliases:        include.Aliases,
-				AdvancedImport: include.AdvancedImport,
-				Excludes:       include.Excludes,
-				Vars:           include.Vars,
-				Checksum:       include.Checksum,
-			}
-			if err := cache.Err(); err != nil {
-				return err
-			}
-
-			entrypoint, err := node.ResolveEntrypoint(include.Taskfile)
-			if err != nil {
-				return err
-			}
-
-			include.Dir, err = node.ResolveDir(include.Dir)
-			if err != nil {
-				return err
-			}
-
-			includeNode, err := NewNode(entrypoint, include.Dir, r.insecure,
-				WithParent(node),
-				WithChecksum(include.Checksum),
-				WithCACert(r.caCert),
-				WithCert(r.cert),
-				WithCertKey(r.certKey),
-			)
-			if err != nil {
-				if include.Optional {
-					return nil
-				}
-				return err
-			}
-
-			// Recurse into the included Taskfile
-			if err := r.include(ctx, includeNode); err != nil {
-				return err
-			}
-
-			// Create an edge between the Taskfiles
-			r.graph.Lock()
-			defer r.graph.Unlock()
-			edge, err := r.graph.Edge(node.Location(), includeNode.Location())
-			if err == graph.ErrEdgeNotFound {
-				// If the edge doesn't exist, create it
-				err = r.graph.AddEdge(
-					node.Location(),
-					includeNode.Location(),
-					graph.EdgeData([]*ast.Include{include}),
-					graph.EdgeWeight(1),
-				)
-			} else {
-				// If the edge already exists
-				edgeData := append(edge.Properties.Data.([]*ast.Include), include)
-				err = r.graph.UpdateEdge(
-					node.Location(),
-					includeNode.Location(),
-					graph.EdgeData(edgeData),
-					graph.EdgeWeight(len(edgeData)),
-				)
-			}
-			if errors.Is(err, graph.ErrEdgeCreatesCycle) {
-				return errors.TaskfileCycleError{
-					Source:      node.Location(),
-					Destination: includeNode.Location(),
-				}
-			}
-			return err
-		})
-	}
-
-	// Wait for all the go routines to finish
-	return g.Wait()
-}
-
 func (r *Reader) readNode(ctx context.Context, node Node) (*ast.Taskfile, error) {
 	tfs, err := r.readDocuments(ctx, node)
 	if err != nil {
@@ -459,66 +318,42 @@ func SplitRoot(tfs []*ast.Taskfile) (*ast.Taskfile, []*ast.Taskfile) {
 	return root, namespaced
 }
 
-// readDocuments reads node and returns one Taskfile per YAML document. The
-// schema version is determined for each document. Only version 42 Taskfiles
-// may contain more than one document; a file of older schema is read as a
-// single document.
+// readDocuments reads node and returns one Taskfile per YAML document. Every
+// document must be a version 42 Taskfile.
 func (r *Reader) readDocuments(ctx context.Context, node Node) ([]*ast.Taskfile, error) {
 	b, err := r.readNodeContent(ctx, node)
 	if err != nil {
 		return nil, err
 	}
 
-	// v42 is parsed from the raw YAML. Older schemas rely on command shortcut
-	// normalisation, which also covers documents that are not valid YAML as written.
-	documents, rawErr := decodeDocuments(b)
-	versions := make([]*semver.Version, len(documents))
-	anyV42 := false
-	for i, document := range documents {
-		versions[i], err = taskfileSchemaVersion(document)
-		if err != nil {
-			return nil, r.taskfileDecodeError(errors.NewTaskfileDecodeError(err, document), node, b)
-		}
-		if versions[i] != nil && versions[i].Equal(ast.V42) {
-			anyV42 = true
-		}
+	documents, err := decodeDocuments(b)
+	if err != nil {
+		return nil, r.taskfileDecodeError(err, node, b)
 	}
-	if anyV42 && rawErr != nil {
-		return nil, r.taskfileDecodeError(rawErr, node, b)
-	}
-
-	if !anyV42 {
-		// Legacy schemas: only the first document is meaningful.
-		normalized, err := decodeDocuments(normalizeCommandShortcuts(b))
-		if err != nil {
-			return nil, r.taskfileDecodeError(err, node, b)
-		}
-		if len(normalized) == 0 {
-			return nil, &errors.TaskfileVersionCheckError{URI: node.Location()}
-		}
-		documents = normalized[:1]
+	if len(documents) == 0 {
+		return nil, &errors.TaskfileVersionCheckError{URI: node.Location()}
 	}
 
 	taskfiles := make([]*ast.Taskfile, 0, len(documents))
-	for i, doc := range documents {
-		var tf *ast.Taskfile
-		if anyV42 {
-			if versions[i] == nil || !versions[i].Equal(ast.V42) {
-				return nil, r.taskfileDecodeError(errors.NewTaskfileDecodeError(
-					fmt.Errorf("task: every document in a multi-document Taskfile must be schema version 42"), doc), node, b)
-			}
-			tf, err = v42.Parse(doc)
-		} else {
-			tf = &ast.Taskfile{}
-			err = doc.Decode(tf)
-		}
+	for _, doc := range documents {
+		version, err := taskfileSchemaVersion(doc)
 		if err != nil {
-			return nil, r.taskfileDecodeError(err, node, b)
+			return nil, r.taskfileDecodeError(errors.NewTaskfileDecodeError(err, doc), node, b)
+		}
+		if version == nil {
+			return nil, &errors.TaskfileVersionCheckError{URI: node.Location()}
+		}
+		if !version.Equal(ast.V42) {
+			return nil, &errors.TaskfileVersionCheckError{
+				URI:           node.Location(),
+				SchemaVersion: version,
+				Message:       "is not supported. Please use v42",
+			}
 		}
 
-		// Check that the Taskfile is set and has a schema version
-		if tf.Version == nil {
-			return nil, &errors.TaskfileVersionCheckError{URI: node.Location()}
+		tf, err := ast.Parse(doc)
+		if err != nil {
+			return nil, r.taskfileDecodeError(err, node, b)
 		}
 
 		// Set the taskfile/task's locations
@@ -586,105 +421,6 @@ func taskfileSchemaVersion(node *yaml.Node) (*semver.Version, error) {
 		return version, nil
 	}
 	return nil, nil
-}
-
-func normalizeCommandShortcuts(b []byte) []byte {
-	// Add 15% pre-allocation padding to absorb quote expansions and avoid bytes.growSlice
-	paddedCapacity := len(b) + (len(b) / 8)
-	buf := bytes.NewBuffer(make([]byte, 0, paddedCapacity))
-	cmdsIndent := -1
-
-	remaining := b
-	for len(remaining) > 0 {
-		var line []byte
-		idx := bytes.IndexByte(remaining, '\n')
-		if idx >= 0 {
-			line = remaining[:idx+1]
-			remaining = remaining[idx+1:]
-		} else {
-			line = remaining
-			remaining = nil
-		}
-
-		contentLen := len(line)
-		if contentLen > 0 && line[contentLen-1] == '\n' {
-			contentLen--
-			if contentLen > 0 && line[contentLen-1] == '\r' {
-				contentLen--
-			}
-		}
-		content := line[:contentLen]
-		trimmed := bytes.TrimSpace(content)
-
-		// Short-circuit double pipe (||) to prevent out-of-bounds index panics on blank lines
-		if len(trimmed) == 0 || trimmed[0] == '#' {
-			buf.Write(line)
-			continue
-		}
-
-		indent := len(content) - len(bytes.TrimLeft(content, " "))
-
-		if cmdsIndent >= 0 && indent <= cmdsIndent {
-			cmdsIndent = -1
-		}
-		if bytes.Equal(trimmed, []byte("cmds:")) {
-			cmdsIndent = indent
-			buf.Write(line)
-			continue
-		}
-
-		if cmdsIndent >= 0 && indent > cmdsIndent && bytes.HasPrefix(trimmed, []byte("- ")) {
-			commandBytes := bytes.TrimSpace(bytes.TrimPrefix(trimmed, []byte("- ")))
-
-			if bytes.Contains(commandBytes, []byte(": ")) &&
-				!bytes.HasPrefix(commandBytes, []byte("|")) &&
-				!bytes.HasPrefix(commandBytes, []byte(">")) &&
-				!bytes.HasPrefix(commandBytes, []byte("\"")) &&
-				!bytes.HasPrefix(commandBytes, []byte("'")) {
-
-				// OPTIMIZATION: Replacing 'isStructuredCommand' with an allocation-free check.
-				// A command block is only structured if the colon is acting as a YAML map separator.
-				// If a line contains a colon-space sequence but has no inner spaces *before* the colon,
-				// it's likely a nested map object key (e.g., "- task: name"), which we must NOT quote.
-				colonIdx := bytes.Index(commandBytes, []byte(": "))
-				isMapKey := colonIdx > 0 && !bytes.Contains(commandBytes[:colonIdx], []byte(" "))
-
-				if !isMapKey {
-					prefix := content[:len(content)-len(bytes.TrimLeft(content, " "))]
-
-					buf.Write(prefix)
-					buf.Write([]byte("- "))
-
-					// Pass buf.AvailableBuffer() directly to AppendQuote.
-					// This writes the escaped quotes straight into your pre-allocated
-					// slice space with zero intermediate string lifecycle allocations.
-					if needsStrictQuotingBytes(commandBytes) {
-						dst := strconv.AppendQuote(buf.AvailableBuffer(), string(commandBytes))
-						buf.Write(dst)
-					} else {
-						buf.WriteByte('"')
-						buf.Write(commandBytes)
-						buf.WriteByte('"')
-					}
-
-					buf.Write(line[contentLen:])
-					continue
-				}
-			}
-		}
-		buf.Write(line)
-	}
-	return buf.Bytes()
-}
-
-func needsStrictQuotingBytes(b []byte) bool {
-	for i := 0; i < len(b); i++ {
-		c := b[i]
-		if c == '"' || c == '\\' || c < 32 || c > 126 {
-			return true
-		}
-	}
-	return false
 }
 
 func (r *Reader) readNodeContent(ctx context.Context, node Node) ([]byte, error) {

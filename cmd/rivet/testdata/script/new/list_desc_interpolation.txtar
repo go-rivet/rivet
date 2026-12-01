@@ -1,0 +1,14 @@
+rivet --list
+stdout '\* bar: +task has desc with bar-var'
+stdout '\* foo: +task has desc with foo-var'
+
+-- Taskfile.yml --
+version: '42'
+vars:
+  FOO: foo
+  BAR: bar
+tasks:
+  foo:
+    desc: "task has desc with {{.FOO}}-var"
+  bar:
+    desc: "task has desc with {{.BAR}}-var"

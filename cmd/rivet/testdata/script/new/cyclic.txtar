@@ -1,0 +1,12 @@
+! rivet task-1
+stderr 'Maximum task call exceeded \(1000\) for task "task-1"'
+
+-- Taskfile.yml --
+version: '42'
+tasks:
+  task-1:
+    deps:
+      - task: task-2
+  task-2:
+    deps:
+      - task: task-1

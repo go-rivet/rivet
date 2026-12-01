@@ -1,0 +1,67 @@
+! rivet missing-var
+stderr 'missing required variables: FOO'
+rivet missing-ok
+stdout '(?m)^bar$'
+! rivet validation-fails
+stderr 'FOO has an invalid value : ''bar'' \(allowed values : \[one two\]\)'
+rivet validation-passes
+! rivet validation-var
+stderr 'missing required variables: ENV, FOO \(allowed values: \[one two\]\)'
+rivet dynamic-passes
+! rivet require-before-compile
+stderr 'missing required variables: MY_VAR'
+rivet var-defined-in-task
+stdout '(?m)^bar$'
+
+-- Taskfile.yml --
+version: '42'
+tasks:
+  missing-ok:
+    cmds:
+      - task: missing-var
+        vars: {FOO: bar}
+  validation-fails:
+    cmds:
+      - task: validation-var
+        vars: {ENV: dev, FOO: bar}
+  validation-passes:
+    cmds:
+      - task: validation-var
+        vars: {ENV: dev, FOO: one}
+  dynamic-passes:
+    cmds:
+      - task: validation-var-dynamic
+        vars: {ENV: dev, FOO: one}
+  default:
+    - task: missing-var
+  missing-var:
+    requires:
+      vars: [FOO]
+    cmd: echo "{{.FOO}}"
+  var-defined-in-task:
+    vars:
+      FOO: bar
+    requires:
+      vars: [FOO]
+    cmd: echo "{{.FOO}}"
+  validation-var-dynamic:
+    vars:
+      FOO:
+        sh: echo "one"
+    requires:
+      vars:
+        - name: FOO
+          enum: ['one', 'two']
+  validation-var:
+    requires:
+      vars:
+        - ENV
+        - name: FOO
+          enum: ['one', 'two']
+  require-before-compile:
+    requires:
+      vars: [MY_VAR]
+    cmd: |
+      {{range .MY_VAR | splitList " " }}
+        echo {{.}}
+      {{end}}

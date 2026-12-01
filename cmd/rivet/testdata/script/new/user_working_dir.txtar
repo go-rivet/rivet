@@ -1,0 +1,14 @@
+cd subdir
+rivet
+cmpenv stdout ../expected
+
+-- Taskfile.yml --
+version: '42'
+tasks:
+  default:
+    cmds:
+      - echo '{{.USER_WORKING_DIR}}'
+    silent: true
+-- subdir/.keep --
+-- expected --
+$WORK/subdir

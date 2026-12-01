@@ -1,0 +1,37 @@
+rivet
+stdout -count=1 '^d1$'
+stdout -count=1 '^d11$'
+stdout -count=1 '^d12$'
+stdout -count=1 '^d13$'
+stdout -count=1 '^d2$'
+stdout -count=1 '^d21$'
+stdout -count=1 '^d22$'
+stdout -count=1 '^d23$'
+stdout -count=1 '^d3$'
+stdout -count=1 '^d31$'
+stdout -count=1 '^d32$'
+stdout -count=1 '^d33$'
+
+-- Taskfile.yml --
+version: '42'
+tasks:
+  default:
+    deps: [{task: d1}, {task: d2}, {task: d3}]
+  d1:
+    deps: [{task: d11}, {task: d12}, {task: d13}]
+    cmds: [echo d1]
+  d2:
+    deps: [{task: d21}, {task: d22}, {task: d23}]
+    cmds: [echo d2]
+  d3:
+    deps: [{task: d31}, {task: d32}, {task: d33}]
+    cmds: [echo d3]
+  d11: echo d11
+  d12: echo d12
+  d13: echo d13
+  d21: echo d21
+  d22: echo d22
+  d23: echo d23
+  d31: echo d31
+  d32: echo d32
+  d33: echo d33

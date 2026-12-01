@@ -67,6 +67,9 @@ make test
 make test-all
 make lint
 
+# Run a single script test.
+make test TEST=TestScript/vars/vars.sh.cache
+
 # Other make commands:
 make help
 ```

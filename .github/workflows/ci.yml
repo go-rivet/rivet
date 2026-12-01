@@ -71,9 +71,6 @@ jobs:
         with:
           version: 0.14.1
 
-      - name: Install gotestsum
-        run: go install gotest.tools/gotestsum@latest
-        
       - name: Execute Makefile Test Target
         run: |
           make test

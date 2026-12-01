@@ -1,0 +1,11 @@
+! rivet --verbose=info foo
+stderr '\[foobar\] false'
+stderr 'Failed to run task "foobar": exit status 1'
+
+-- Taskfile.yml --
+version: '42'
+tasks:
+  foo:
+    label: "foobar"
+    cmds:
+      - "false"

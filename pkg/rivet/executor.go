@@ -65,18 +65,18 @@ type (
 		Stderr io.Writer
 
 		// Internal
-		Taskfile           *ast.Taskfile
-		TaskfileDAG        *namespace.DAG
-		envOnce            sync.Once
-		env                map[string]any
-		envErr             error
-		Compiler           *Compiler
-		Output             output.Output
-		OutputStyle        ast.Output
-		TaskSorter         sort.Sorter
-		UserWorkingDir     string
-		RootDir            string
-		EnableVersionCheck bool
+		Taskfile       *ast.Taskfile
+		TaskfileDAG    *namespace.DAG
+		envOnce        sync.Once
+		env            map[string]any
+		envErr         error
+		dynamicCache   map[string]string
+		muDynamicCache sync.Mutex
+		Output         output.Output
+		OutputStyle    ast.Output
+		TaskSorter     sort.Sorter
+		UserWorkingDir string
+		RootDir        string
 
 		fuzzyModel     *stringutil.FuzzyModel
 		fuzzyModelOnce sync.Once
@@ -103,7 +103,6 @@ func NewExecutor(opts ...ExecutorOption) *Executor {
 		Stdin:                os.Stdin,
 		Stdout:               os.Stdout,
 		Stderr:               os.Stderr,
-		Compiler:             nil,
 		Output:               nil,
 		OutputStyle:          ast.Output{},
 		TaskSorter:           sort.AlphaNumericWithRootTasksFirst,
@@ -640,19 +639,6 @@ func (o *ioOption) ApplyToExecutor(e *Executor) {
 	e.Stdin = o.rw
 	e.Stdout = o.rw
 	e.Stderr = o.rw
-}
-
-// WithVersionCheck tells the [Executor] whether or not to check the version of
-func WithVersionCheck(enableVersionCheck bool) ExecutorOption {
-	return &versionCheckOption{enableVersionCheck}
-}
-
-type versionCheckOption struct {
-	enableVersionCheck bool
-}
-
-func (o *versionCheckOption) ApplyToExecutor(e *Executor) {
-	e.EnableVersionCheck = o.enableVersionCheck
 }
 
 // WithFailfast tells the [Executor] whether or not to check the version of

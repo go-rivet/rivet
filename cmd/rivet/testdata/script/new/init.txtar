@@ -1,0 +1,11 @@
+mkdir directory
+cd directory
+! exists Taskfile.yml
+rivet --init
+exists Taskfile.yml
+cd ..
+mkdir custom
+cd custom
+! exists Tasks.yml
+rivet --init Tasks.yml
+exists Tasks.yml

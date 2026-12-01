@@ -170,9 +170,7 @@ func run(ctx context.Context) error {
 		calls = append(calls, &task.Call{Task: "default"})
 	}
 	e.Taskfile.Vars.Merge(globals, nil) // Merge CLI variables first (e.g. FOO=bar) so they take priority over Taskfile defaults
-	if e.TaskfileDAG != nil {
-		e.TaskfileDAG.Vars("").Merge(globals)
-	}
+	e.TaskfileDAG.Vars("").Merge(globals)
 	e.Taskfile.Vars.ReverseMerge(specialVars(cliArgsPreDash, cliArgsPostDash), nil)
 	if !flagConfig.Watch {
 		e.InterceptInterruptSignals()
@@ -190,7 +188,6 @@ func NewExecutor(c *Config) *task.Executor {
 		func() task.ExecutorOption {
 			return &flagsOption{c: c}
 		}(),
-		task.WithVersionCheck(true),
 	)
 	return e
 }
@@ -268,7 +265,6 @@ func (o *flagsOption) ApplyToExecutor(e *task.Executor) {
 		task.WithInterval(c.Interval),
 		task.WithOutputStyle(output),
 		task.WithTaskSorter(sorter),
-		task.WithVersionCheck(true),
 		task.WithFailfast(c.Failfast),
 		task.WithLogFormat(c.LogFormat),
 	)

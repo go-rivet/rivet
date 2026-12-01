@@ -1,0 +1,10 @@
+rivet --list
+stdout '\* foo: +task description'
+! stdout 'foobar'
+
+-- Taskfile.yml --
+version: '42'
+tasks:
+  foo:
+    label: "foobar"
+    desc: "task description"

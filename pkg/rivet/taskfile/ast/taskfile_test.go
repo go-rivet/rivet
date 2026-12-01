@@ -15,7 +15,7 @@ func TestCmdParse(t *testing.T) {
 
 	const (
 		yamlCmd      = `echo "a string command"`
-		yamlDep      = `"task-name"`
+		yamlDep      = `task: task-name`
 		yamlTaskCall = `
 task: another-task
 vars:
@@ -109,12 +109,6 @@ vars:
 		require.NoError(t, err)
 		assert.Equal(t, test.expected, test.v)
 	}
-}
-
-func TestLegacyCmdRejectsLua(t *testing.T) {
-	var cmd ast.Cmd
-	err := yaml.Unmarshal([]byte("lua: print('hello')\n"), &cmd)
-	require.Error(t, err)
 }
 
 func TestVarLiveAndDir(t *testing.T) {

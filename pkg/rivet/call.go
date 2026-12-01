@@ -21,6 +21,4 @@ type Call struct {
 	// Taskfile is the location of the Taskfile of the calling task. Namespace
 	// relative calls prefer the task defined in that Taskfile.
 	Taskfile string
-
-	TaskDotenv DotEnv
 }

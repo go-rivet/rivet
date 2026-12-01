@@ -6,7 +6,6 @@ BUILD_DIR=bin
 DIST_DIR     = dist
 MODULE_PATH = github.com/go-rivet/rivet/internal/version
 GOLANGCI_LINT_VERSION := v2.12.2
-GOTESTSUM_VERSION := v1.12.0
 ZIG ?= zig
 ZIG_VERSION ?= 0.14.1
 TOOLCHAIN_IMAGE ?= rivet-build-toolchain:local
@@ -47,7 +46,7 @@ PLATFORMS    = linux/386 \
 GOPATH=$(shell go env GOPATH)
 GOBIN=$(or $(shell go env GOBIN),$(GOPATH)/bin)
 
-.PHONY: all build clean run release test test-42 test-all bench bench-all bench-mak generate generate-fixtures mod lint install help
+.PHONY: all build clean run release test test-all test-e2e bench bench-all bench-mak generate mod lint install help
 .PHONY: .toolchain .build .release .checksums $(addprefix .release/,$(PLATFORMS))
 .NOTPARALLEL: .release
 
@@ -102,21 +101,15 @@ install: build
 run: build
 	./$(BUILD_DIR)/$(BINARY_NAME) --version
 
-## test: Run all project unit tests natively with race detection
+## test: Run all project tests (TEST=pattern filters tests and script subtests)
 test:
-	@echo "Running tests..." 
-#	gotestsum --format short-verbose -- -failfast -count=1 -run="$(TEST)" ./...
+	@echo "Running tests..."
 	@$(call quiet_test,CC="$(ZIG) cc" CGO_ENABLED=1 go test -v -count=1 -run="$(TEST)" ./...)
 
-## test-42: Run the v42 script tests (TEST=name filters, e.g. TEST=v42_hello)
-test-42:
-	@echo "Running v42 script tests..."
-	@$(call quiet_test,CC="$(ZIG) cc" CGO_ENABLED=1 go test -v -count=1 ./cmd/rivet -run '^TestScript/$(TEST)')
-
-## test-all: Run unit tests and other integration tests
+## test-all: Run all tests with race detection
 test-all:
 	@echo "Running tests..."
-	@$(call quiet_test,CC="$(ZIG) cc" CGO_ENABLED=1 go test -v -race ./... -tags 'signals watch')
+	@$(call quiet_test,CC="$(ZIG) cc" CGO_ENABLED=1 go test -v -race ./...)
 
 ## bench: Run the selected benchmark (BENCH=BenchmarkRivet, BENCHTIME=3x by default); PROFILE=1 collects profiles
 BENCH_DIR = bench_profiles
@@ -176,13 +169,6 @@ lint:
 generate:
 	go generate ./...
 
-## generate-fixtures: Generate golden fixture files
-generate-fixtures:
-	@echo "==> Cleaning old golden fixtures..."
-	find ./testdata -name '*.golden' -delete 2>/dev/null || true
-	@echo "==> Generating new golden fixtures via go test..."
-	GOLDIE_UPDATE='true' GOLDIE_TEMPLATE='true' go test ./...
-
 ## mod: Download dependencies and tidy module files
 mod:
 	@echo "==> Downloading Go modules..."
@@ -203,13 +189,6 @@ deps:
 	else \
 		echo "✓ golangci-lint is already installed."; \
 	fi
-	# Install gotestsum if missing (required for test summaries and test-watch)
-	@if ! command -v gotestsum >/dev/null 2>&1; then \
-		echo "Installing gotestsum $(GOTESTSUM_VERSION)..."; \
-		CGO_ENABLED=0 go install github.com; \
-	else \
-		echo "✓ gotestsum is already installed."; \
-	fi
 	@echo "==> All dependencies successfully installed and verified."
 
 ## clean: Remove all build artifacts
@@ -226,6 +205,7 @@ help:
 	@echo ""
 	@echo "Examples:"
 	@echo "  make test TEST=TestFoo"
+	@echo "  make test TEST=TestScript/vars/vars.sh.cache"
 	@echo "  make test-e2e TEST=task/transform/task.transform.patsubst.txtar"
 
 ## release: Build Linux and Windows release artifacts using Docker

@@ -1,0 +1,4 @@
+! rivet
+stderr 'Missing schema version in Taskfile'
+
+-- Taskfile.yml --

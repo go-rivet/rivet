@@ -2,7 +2,6 @@ package rivet
 
 import (
 	"fmt"
-	"maps"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -178,7 +177,6 @@ func (e *Executor) compiledTaskWithTimestampCache(call *Call, evaluateShVars boo
 		IncludeVars:          origTask.IncludeVars,
 		IncludedTaskfileVars: origTask.IncludedTaskfileVars,
 		Platforms:            origTask.Platforms,
-		If:                   templater.Replace(origTask.If, cache),
 		Location:             origTask.Location,
 		Requires:             requires,
 		Watch:                origTask.Watch,
@@ -225,41 +223,6 @@ func (e *Executor) compiledTaskWithTimestampCache(call *Call, evaluateShVars boo
 			if cmd == nil {
 				continue
 			}
-			if cmd.For != nil {
-				list, keys, err := itemsFromFor(cmd.For, new.Dir, new.Transform, vars, origTask.Location, cache)
-				if err != nil {
-					return nil, err
-				}
-				// Name the iterator variable
-				var as string
-				if cmd.For.As != "" {
-					as = cmd.For.As
-				} else {
-					as = "ITEM"
-				}
-				// Create a new command for each item in the list
-				for i, loopValue := range list {
-					extra := map[string]any{}
-					if pairMap, ok := loopValue.(map[string]string); ok {
-						extra["MATCH"] = pairMap["MATCH"]
-						extra["YIELD"] = pairMap["YIELD"]
-						extra[as] = pairMap["MATCH"]
-					} else {
-						extra[as] = loopValue
-					}
-					if len(keys) > 0 {
-						extra["KEY"] = keys[i]
-					}
-					newCmd := cmd.DeepCopy()
-					newCmd.Cmd = templater.ReplaceWithExtra(cmd.Cmd, cache, extra)
-					newCmd.Lua = templater.ReplaceWithExtra(cmd.Lua, cache, extra)
-					newCmd.Task = templater.ReplaceWithExtra(cmd.Task, cache, extra)
-					newCmd.If = templater.ReplaceWithExtra(cmd.If, cache, extra)
-					newCmd.Vars = templater.ReplaceVarsWithExtra(cmd.Vars, cache, extra)
-					new.Cmds = append(new.Cmds, newCmd)
-				}
-				continue
-			}
 			// Defer commands are replaced in a lazy manner because
 			// we need to include EXIT_CODE.
 			if cmd.Defer {
@@ -270,7 +233,6 @@ func (e *Executor) compiledTaskWithTimestampCache(call *Call, evaluateShVars boo
 			newCmd.Cmd = templater.Replace(cmd.Cmd, cache)
 			newCmd.Lua = templater.Replace(cmd.Lua, cache)
 			newCmd.Task = templater.Replace(cmd.Task, cache)
-			newCmd.If = templater.Replace(cmd.If, cache)
 			newCmd.Vars = templater.ReplaceVars(cmd.Vars, cache)
 			new.Cmds = append(new.Cmds, newCmd)
 		}
@@ -281,62 +243,12 @@ func (e *Executor) compiledTaskWithTimestampCache(call *Call, evaluateShVars boo
 			if dep == nil {
 				continue
 			}
-			if dep.For != nil {
-				list, keys, err := itemsFromFor(dep.For, new.Dir, new.Transform, vars, origTask.Location, cache)
-				if err != nil {
-					return nil, err
-				}
-				// Name the iterator variable
-				var as string
-				if dep.For.As != "" {
-					as = dep.For.As
-				} else {
-					as = "ITEM"
-				}
-				// Create a new command for each item in the list
-				for i, loopValue := range list {
-					extra := map[string]any{}
-					if pairMap, ok := loopValue.(map[string]string); ok {
-						extra["MATCH"] = pairMap["MATCH"]
-						extra["YIELD"] = pairMap["YIELD"]
-						extra[as] = pairMap["MATCH"]
-					} else {
-						extra[as] = loopValue
-					}
-					if len(keys) > 0 {
-						extra["KEY"] = keys[i]
-					}
-					newDep := dep.DeepCopy()
-					newDep.Task = templater.ReplaceWithExtra(dep.Task, cache, extra)
-					newDep.Vars = templater.ReplaceVarsWithExtra(dep.Vars, cache, extra)
-					newDep.Cmd = templater.ReplaceWithExtra(dep.Cmd, cache, depCmdExtra(newDep.Vars, extra))
-					new.Deps = append(new.Deps, newDep)
-				}
-				continue
-			}
 			newDep := dep.DeepCopy()
 			newDep.Task = templater.Replace(dep.Task, cache)
 			newDep.Vars = templater.ReplaceVars(dep.Vars, cache)
-			newDep.Cmd = templater.ReplaceWithExtra(dep.Cmd, cache, depCmdExtra(newDep.Vars, nil))
+			newDep.Cmd = templater.ReplaceWithExtra(dep.Cmd, cache, depCmdExtra(newDep.Vars))
 			new.Deps = append(new.Deps, newDep)
 		}
-	}
-
-	if len(origTask.Preconditions) > 0 {
-		new.Preconditions = make([]*ast.Precondition, 0, len(origTask.Preconditions))
-		for _, precondition := range origTask.Preconditions {
-			if precondition == nil {
-				continue
-			}
-			newPrecondition := precondition.DeepCopy()
-			newPrecondition.Sh = templater.Replace(precondition.Sh, cache)
-			newPrecondition.Msg = templater.Replace(precondition.Msg, cache)
-			new.Preconditions = append(new.Preconditions, newPrecondition)
-		}
-	}
-
-	if len(origTask.Status) > 0 {
-		new.Status = templater.Replace(origTask.Status, cache)
 	}
 
 	// We only care about templater errors if we are evaluating shell variables
@@ -353,118 +265,6 @@ func asAnySlice[T any](slice []T) []any {
 		ret[i] = v
 	}
 	return ret
-}
-
-func itemsFromFor(
-	f *ast.For,
-	dir string,
-	transform *ast.Transform,
-	vars *ast.Vars,
-	location *ast.Location,
-	cache *templater.Cache,
-) ([]any, []string, error) {
-	var matches []*ast.Glob
-	var yields []*ast.Glob
-	if transform != nil {
-		matches = append(matches, transform.Matches...)
-		yields = append(yields, transform.Yields...)
-	}
-	var keys []string // The list of keys to loop over (only if looping over a map)
-	var values []any  // The list of values to loop over
-	// Get the list from a matrix
-	if f.Matrix.Len() != 0 {
-		if err := resolveMatrixRefs(f.Matrix, cache); err != nil {
-			return nil, nil, errors.TaskfileInvalidError{
-				URI: location.Taskfile,
-				Err: err,
-			}
-		}
-		return asAnySlice(product(f.Matrix)), nil, nil
-	}
-	// Get the list from the explicit for list
-	if len(f.List) > 0 {
-		return f.List, nil, nil
-	}
-	// Get the list from the task matches / sources
-	if f.From == "matches" || f.From == "sources" {
-		glist, err := globMatches(dir, matches)
-		if err != nil {
-			return nil, nil, err
-		}
-		values = asAnySlice(glist)
-	}
-	if f.From == "yields" || f.From == "generates" {
-		glist, err := globYields(dir, yields)
-		if err != nil {
-			return nil, nil, err
-		}
-		values = asAnySlice(glist)
-	}
-
-	if f.From == "transform" && transform.Subst != "" {
-		pairs, err := transformPairs(dir, transform, location)
-		if err != nil {
-			return nil, nil, err
-		}
-		for _, pair := range pairs {
-			values = append(values, pair)
-		}
-	}
-
-	// Get the list from a variable and split it up
-	if f.Var != "" {
-		if vars != nil {
-			v, ok := vars.Get(f.Var)
-			// If the variable is dynamic, then it hasn't been resolved yet
-			// and we can't use it as a list. This happens when fast compiling a task
-			// for use in --list or --list-all etc.
-			if ok && v.Value != nil && v.Sh == nil {
-				switch value := v.Value.(type) {
-				case string:
-					if f.Split != "" {
-						values = asAnySlice(strings.Split(value, f.Split))
-					} else {
-						values = asAnySlice(strings.Fields(value))
-					}
-				case []string:
-					values = asAnySlice(value)
-				case []int:
-					values = asAnySlice(value)
-				case []any:
-					values = value
-				case map[string]any:
-					for k, v := range value {
-						keys = append(keys, k)
-						values = append(values, v)
-					}
-				default:
-					return nil, nil, errors.TaskfileInvalidError{
-						URI: location.Taskfile,
-						Err: errors.New("loop var must be a delimiter-separated string, list or a map"),
-					}
-				}
-			}
-		}
-	}
-	return values, keys, nil
-}
-
-func resolveMatrixRefs(matrix *ast.Matrix, cache *templater.Cache) error {
-	if matrix.Len() == 0 {
-		return nil
-	}
-	for _, row := range matrix.All() {
-		if row.Ref != "" {
-			v := templater.ResolveRef(row.Ref, cache)
-			switch value := v.(type) {
-			case []any:
-				row.Value = value
-			default:
-				return fmt.Errorf("matrix reference %q must resolve to a list", row.Ref)
-			}
-		}
-	}
-	return nil
 }
 
 func resolveEnumRefs(requires *ast.Requires, cache *templater.Cache) error {
@@ -496,46 +296,9 @@ func resolveEnumRefs(requires *ast.Requires, cache *templater.Cache) error {
 	return nil
 }
 
-// product yields the cartesian product of the input map of slices.
-func product(matrix *ast.Matrix) []map[string]any {
-	if matrix.Len() == 0 {
-		return nil
-	}
-
-	// Start with an empty product result
-	result := []map[string]any{{}}
-
-	// Iterate over each slice in the slices
-	for key, row := range matrix.All() {
-		var newResult []map[string]any
-
-		// For each combination in the current result
-		for _, combination := range result {
-			// Append each element from the current slice to the combinations
-			for _, item := range row.Value {
-				newComb := make(map[string]any, len(combination))
-				// Copy the existing combination
-				maps.Copy(newComb, combination)
-				// Add the current item with the corresponding key
-				newComb[key] = item
-				newResult = append(newResult, newComb)
-			}
-		}
-
-		// Update result with the new combinations
-		result = newResult
-	}
-
-	return result
-}
-
-// depCmdExtra exposes a dependency's static vars, plus the loop variables, to
-// its cmd template.
-func depCmdExtra(vars *ast.Vars, loop map[string]any) map[string]any {
-	extra := make(map[string]any, len(loop)+vars.Len())
-	for k, v := range loop {
-		extra[k] = v
-	}
+// depCmdExtra exposes a dependency's static vars to its cmd template.
+func depCmdExtra(vars *ast.Vars) map[string]any {
+	extra := make(map[string]any, vars.Len())
 	for k, v := range vars.All() {
 		if v.Sh == nil && v.Ref == "" {
 			extra[k] = v.Value

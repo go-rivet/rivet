@@ -1,0 +1,16 @@
+! rivet instal
+stderr 'Task "instal" does not exist. Did you mean "install"\?'
+rivet install
+stdout '(?m)^install$'
+! rivet intern
+stderr 'Task "intern" does not exist'
+! stderr 'Did you mean'
+
+-- Taskfile.yml --
+version: '42'
+tasks:
+  install: echo 'install'
+  internal:
+    internal: true
+    cmds:
+      - echo "internal"
