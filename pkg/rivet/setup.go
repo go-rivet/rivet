@@ -25,7 +25,7 @@ import (
 func (e *Executor) Setup(ctx context.Context) error {
 	e.ctx = ctx
 
-	node, err := e.getRootNode()
+	node, documents, err := e.getRootNode()
 	if err != nil {
 		return err
 	}
@@ -33,7 +33,7 @@ func (e *Executor) Setup(ctx context.Context) error {
 	if err := e.setupTempDir(); err != nil {
 		return err
 	}
-	if err := e.readRootTaskfile(node); err != nil {
+	if err := e.readRootTaskfile(node, documents); err != nil {
 		return err
 	}
 	e.setupStdFiles()
@@ -54,7 +54,7 @@ func (e *Executor) Setup(ctx context.Context) error {
 	return nil
 }
 
-func (e *Executor) getRootNode() (taskfile.Node, error) {
+func (e *Executor) getRootNode() (taskfile.Node, []*ast.Taskfile, error) {
 	node, err := taskfile.NewRootNode(e.Entrypoint, e.Dir, e.Insecure, e.Timeout,
 		taskfile.WithCACert(e.CACert),
 		taskfile.WithCert(e.Cert),
@@ -63,13 +63,14 @@ func (e *Executor) getRootNode() (taskfile.Node, error) {
 	var taskNotFoundError errors.TaskfileNotFoundError
 	if errors.As(err, &taskNotFoundError) {
 		taskNotFoundError.AskInit = true
-		return nil, taskNotFoundError
+		return nil, nil, taskNotFoundError
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	var documents []*ast.Taskfile
 	if e.Entrypoint == "" {
-		node = e.findV42RootNode(node)
+		node, documents = e.findV42RootNode(node)
 	}
 	e.RootDir = node.Dir()
 	if len(e.Dir) == 0 {
@@ -77,20 +78,22 @@ func (e *Executor) getRootNode() (taskfile.Node, error) {
 		e.Dir = node.Dir()
 	}
 	e.Entrypoint = node.Location()
-	return node, err
+	return node, documents, nil
 }
 
 // findV42RootNode walks up from the working directory and returns the first
 // version 42 Taskfile with a document that has no namespace, skipping nearer
 // Taskfiles that only declare namespaces. If none is found, found is returned.
-func (e *Executor) findV42RootNode(found taskfile.Node) taskfile.Node {
+// Successfully read documents for the selected node are returned for reuse.
+func (e *Executor) findV42RootNode(found taskfile.Node) (taskfile.Node, []*ast.Taskfile) {
 	if _, ok := found.(*taskfile.FileNode); !ok {
-		return found
+		return found, nil
 	}
 	paths, _ := fsext.SearchAll("", e.Dir, taskfile.DefaultTaskfiles)
 	ctx, cf := context.WithTimeout(e.ctx, e.Timeout)
 	defer cf()
 	reader := e.newTaskfileReader(ctx)
+	var foundDocuments []*ast.Taskfile
 	for _, path := range paths {
 		candidate, err := taskfile.NewFileNode(path, "")
 		if err != nil {
@@ -100,24 +103,30 @@ func (e *Executor) findV42RootNode(found taskfile.Node) taskfile.Node {
 		if err != nil {
 			continue
 		}
+		if candidate.Location() == found.Location() {
+			foundDocuments = documents
+		}
 		if root, _ := taskfile.SplitRoot(documents); root != nil && root.Version.Equal(ast.V42) {
-			return candidate
+			return candidate, documents
 		}
 	}
-	return found
+	return found, foundDocuments
 }
 
-func (e *Executor) readRootTaskfile(node taskfile.Node) error {
+func (e *Executor) readRootTaskfile(node taskfile.Node, documents []*ast.Taskfile) error {
 	ctx, cf := context.WithTimeout(e.ctx, e.Timeout)
 	defer cf()
 
 	reader := e.newTaskfileReader(ctx)
-	documents, err := reader.ReadDocuments(ctx, node)
-	if err != nil {
-		if errors.Is(err, context.DeadlineExceeded) {
-			return &errors.TaskfileNetworkTimeoutError{URI: node.Location(), Timeout: e.Timeout}
+	if documents == nil {
+		var err error
+		documents, err = reader.ReadDocuments(ctx, node)
+		if err != nil {
+			if errors.Is(err, context.DeadlineExceeded) {
+				return &errors.TaskfileNetworkTimeoutError{URI: node.Location(), Timeout: e.Timeout}
+			}
+			return err
 		}
-		return err
 	}
 	rootTaskfile, others := taskfile.SplitRoot(documents)
 	if rootTaskfile == nil {
@@ -125,6 +134,7 @@ func (e *Executor) readRootTaskfile(node taskfile.Node) error {
 		rootTaskfile, others = documents[0], documents[1:]
 	}
 	namespace.QualifyTaskNames(rootTaskfile)
+	var err error
 	e.TaskfileDAG, err = namespace.NewDAG(rootTaskfile)
 	if err != nil {
 		return err

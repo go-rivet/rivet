@@ -1,0 +1,65 @@
+# Task dotenv errors are still checked before each command without a templated output.
+cp valid.env changing.env
+! rivet -t errors.yml change
+stderr 'malformed'
+! exists ran
+
+# Group markers are rendered with the current task dotenv for each command.
+cp valid.env changing.env
+rivet -t group.yml change
+cmp stdout expect.group
+
+# Lua commands use the same lazy group templater.
+rivet -t group.yml lua
+cmp stdout expect.lua
+
+# Invalid group templates fail before the command is run.
+! rivet -t invalid.yml fail
+stderr 'unable to render output group'
+! exists ran
+
+-- valid.env --
+RIVET_TEST_VALUE=first
+-- errors.yml --
+version: 42
+tasks:
+  change:
+    dotenv: [changing.env]
+    cmds:
+      - echo malformed > changing.env
+      - echo ran > ran
+-- group.yml --
+version: 42
+output:
+  group:
+    begin: '::group::{{.RIVET_TEST_VALUE}}'
+    end: '::endgroup::'
+tasks:
+  change:
+    dotenv: [changing.env]
+    cmds:
+      - echo RIVET_TEST_VALUE=second > changing.env
+      - echo done
+  lua:
+    vars:
+      RIVET_TEST_VALUE: lua
+    cmds:
+      - lua: |
+          print("hello")
+-- invalid.yml --
+version: 42
+output:
+  group:
+    begin: '{{.RIVET_TEST_MISSING}}'
+tasks:
+  fail:
+    cmds:
+      - echo ran > ran
+-- expect.group --
+::group::second
+done
+::endgroup::
+-- expect.lua --
+::group::lua
+hello
+::endgroup::

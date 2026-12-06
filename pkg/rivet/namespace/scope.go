@@ -212,17 +212,16 @@ func (s *Scope) render(path, name string, variable ast.Var, local bool) (any, bo
 	node := *s
 	node.Namespace = path
 	node.visiting = visiting
-	base := ast.NewVars()
-	for k, v := range s.Env {
-		base.Set(k, ast.Var{Value: v})
+	cache := &templater.Cache{
+		Namespaced: node.Resolve,
+		LoadValues: func() map[string]any {
+			base := make(map[string]any, len(s.Env)+len(s.Special)+len(s.Local))
+			maps.Copy(base, s.Env)
+			maps.Copy(base, s.Special)
+			maps.Copy(base, s.Local)
+			return base
+		},
 	}
-	for k, v := range s.Special {
-		base.Set(k, ast.Var{Value: v})
-	}
-	for k, v := range s.Local {
-		base.Set(k, ast.Var{Value: v})
-	}
-	cache := &templater.Cache{Vars: base, Namespaced: node.Resolve}
 	resolved := templater.ReplaceVar(variable, cache)
 	if err := cache.Err(); err != nil {
 		var shellErr *shellVariableError

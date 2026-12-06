@@ -6,8 +6,6 @@ import (
 	"io"
 	"strings"
 	"sync"
-
-	"github.com/go-rivet/rivet/internal/templater"
 )
 
 type Prefixed struct {
@@ -25,9 +23,9 @@ func NewPrefixed() *Prefixed {
 	}
 }
 
-func (p *Prefixed) WrapWriter(stdOut, _ io.Writer, prefix string, _ *templater.Cache) (io.Writer, io.Writer, CloseFunc) {
+func (p *Prefixed) WrapWriter(stdOut, _ io.Writer, prefix string, _ CacheFunc) (io.Writer, io.Writer, CloseFunc, error) {
 	pw := &prefixWriter{writer: stdOut, prefix: prefix, prefixed: p}
-	return pw, pw, func(error) error { return pw.close() }
+	return pw, pw, func(error) error { return pw.close() }, nil
 }
 
 type prefixWriter struct {

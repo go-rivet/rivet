@@ -67,6 +67,9 @@ func init() {
 // return the zero value. A Cache must not be used concurrently.
 type Cache struct {
 	Vars *ast.Vars
+	// LoadValues, when set, supplies the template values instead of Vars.
+	// It is called lazily and again after ResetCache.
+	LoadValues func() map[string]any
 	// Namespaced, when set, resolves namespaced var references on demand.
 	Namespaced NamespacedResolver
 
@@ -75,7 +78,18 @@ type Cache struct {
 }
 
 func (r *Cache) ResetCache() {
-	r.cacheMap = r.Vars.ToCacheMap()
+	r.cacheMap = nil
+}
+
+func (r *Cache) values() map[string]any {
+	if r.cacheMap == nil {
+		if r.LoadValues != nil {
+			r.cacheMap = r.LoadValues()
+		} else {
+			r.cacheMap = r.Vars.ToCacheMap()
+		}
+	}
+	return r.cacheMap
 }
 
 // SetVar updates the cache's variable map in place, mirroring ast.Vars.ToCacheMap's
@@ -105,9 +119,7 @@ func ResolveRef(ref string, cache *Cache) any {
 		return nil
 	}
 
-	if cache.cacheMap == nil {
-		cache.cacheMap = cache.Vars.ToCacheMap()
-	}
+	cache.values()
 
 	if ref == "." {
 		return cache.cacheMap
@@ -156,9 +168,7 @@ func resolveDirectLookup(text string, cache *Cache) any {
 	}
 
 	// Initialize the cache map if it's not already initialized
-	if cache.cacheMap == nil {
-		cache.cacheMap = cache.Vars.ToCacheMap()
-	}
+	cache.values()
 
 	// Lookup should be in the form '{{.LOOKUP}}'.
 	// Captures everything inside the brackets so we can rewrite it.
@@ -236,15 +246,11 @@ func ReplaceWithExtra[T any](v T, cache *Cache, extra map[string]any) T {
 		// LAZY ON-DEMAND INITIALIZATION:
 		// Triggered only on the very first text fragment that needs rendering.
 		if !initialized {
-			if cache.cacheMap == nil {
-				cache.cacheMap = cache.Vars.ToCacheMap()
-			}
-
 			if len(extra) > 0 {
-				data = maps.Clone(cache.cacheMap)
+				data = maps.Clone(cache.values())
 				maps.Copy(data, extra)
 			} else {
-				data = cache.cacheMap
+				data = cache.values()
 			}
 			initialized = true
 		}

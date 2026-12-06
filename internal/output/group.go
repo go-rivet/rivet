@@ -2,7 +2,9 @@ package output
 
 import (
 	"bytes"
+	"fmt"
 	"io"
+	"strings"
 	"sync"
 
 	"github.com/go-rivet/rivet/internal/templater"
@@ -13,20 +15,38 @@ type Group struct {
 	ErrorOnly  bool
 }
 
-func (g Group) WrapWriter(stdOut, _ io.Writer, _ string, cache *templater.Cache) (io.Writer, io.Writer, CloseFunc) {
+func (g Group) WrapWriter(stdOut, _ io.Writer, _ string, newCache CacheFunc) (io.Writer, io.Writer, CloseFunc, error) {
 	gw := &groupWriter{writer: stdOut}
+	begin, end := g.Begin, g.End
+	if strings.Contains(g.Begin, "{{") || strings.Contains(g.End, "{{") {
+		if newCache == nil {
+			return nil, nil, nil, fmt.Errorf("task: output group templates require a templater")
+		}
+		cache, err := newCache()
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		if cache == nil {
+			return nil, nil, nil, fmt.Errorf("task: output group templater is nil")
+		}
+		begin = templater.Replace(begin, cache)
+		end = templater.Replace(end, cache)
+		if err := cache.Err(); err != nil {
+			return nil, nil, nil, fmt.Errorf("task: unable to render output group: %w", err)
+		}
+	}
 	if g.Begin != "" {
-		gw.begin = templater.Replace(g.Begin, cache) + "\n"
+		gw.begin = begin + "\n"
 	}
 	if g.End != "" {
-		gw.end = templater.Replace(g.End, cache) + "\n"
+		gw.end = end + "\n"
 	}
 	return gw, gw, func(err error) error {
 		if g.ErrorOnly && err == nil {
 			return nil
 		}
 		return gw.close()
-	}
+	}, nil
 }
 
 type groupWriter struct {

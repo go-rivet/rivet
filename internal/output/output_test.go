@@ -20,7 +20,8 @@ func TestInterleaved(t *testing.T) {
 
 	var b bytes.Buffer
 	var o output.Output = output.NewInterleaved()
-	w, _, cleanup := o.WrapWriter(&b, io.Discard, "", nil)
+	w, _, cleanup, err := o.WrapWriter(&b, io.Discard, "", nil)
+	require.NoError(t, err)
 
 	_, _ = fmt.Fprintln(w, "foo\nbar")
 	assert.Equal(t, "foo\nbar\n", b.String())
@@ -40,7 +41,8 @@ func TestPassthrough(t *testing.T) {
 	t.Parallel()
 
 	var b bytes.Buffer
-	w, _, _ := output.Passthrough{}.WrapWriter(&b, io.Discard, "", nil)
+	w, _, _, err := output.Passthrough{}.WrapWriter(&b, io.Discard, "", nil)
+	require.NoError(t, err)
 
 	_, _ = fmt.Fprint(w, "prompt: ")
 	assert.Equal(t, "prompt: ", b.String())
@@ -51,7 +53,8 @@ func TestGroup(t *testing.T) {
 
 	var b bytes.Buffer
 	var o output.Output = output.Group{}
-	stdOut, stdErr, cleanup := o.WrapWriter(&b, io.Discard, "", nil)
+	stdOut, stdErr, cleanup, err := o.WrapWriter(&b, io.Discard, "", nil)
+	require.NoError(t, err)
 
 	_, _ = fmt.Fprintln(stdOut, "out\nout")
 	assert.Equal(t, "", b.String())
@@ -69,7 +72,7 @@ func TestGroup(t *testing.T) {
 func TestGroupWithBeginEnd(t *testing.T) {
 	t.Parallel()
 
-	tmpl := func() *templater.Cache {
+	tmpl := func() (*templater.Cache, error) {
 		return &templater.Cache{
 			Vars: ast.NewVars(
 				&ast.VarElement{
@@ -77,7 +80,7 @@ func TestGroupWithBeginEnd(t *testing.T) {
 					Value: ast.Var{Value: "example-value"},
 				},
 			),
-		}
+		}, nil
 	}
 
 	var o output.Output = output.Group{
@@ -88,7 +91,8 @@ func TestGroupWithBeginEnd(t *testing.T) {
 		t.Parallel()
 
 		var b bytes.Buffer
-		w, _, cleanup := o.WrapWriter(&b, io.Discard, "", tmpl())
+		w, _, cleanup, err := o.WrapWriter(&b, io.Discard, "", tmpl)
+		require.NoError(t, err)
 
 		_, _ = fmt.Fprintln(w, "foo\nbar")
 		assert.Equal(t, "", b.String())
@@ -101,7 +105,8 @@ func TestGroupWithBeginEnd(t *testing.T) {
 		t.Parallel()
 
 		var b bytes.Buffer
-		_, _, cleanup := o.WrapWriter(&b, io.Discard, "", tmpl())
+		_, _, cleanup, err := o.WrapWriter(&b, io.Discard, "", tmpl)
+		require.NoError(t, err)
 		require.NoError(t, cleanup(nil))
 		assert.Equal(t, "", b.String())
 	})
@@ -114,7 +119,8 @@ func TestGroupErrorOnlySwallowsOutputOnNoError(t *testing.T) {
 	var o output.Output = output.Group{
 		ErrorOnly: true,
 	}
-	stdOut, stdErr, cleanup := o.WrapWriter(&b, io.Discard, "", nil)
+	stdOut, stdErr, cleanup, err := o.WrapWriter(&b, io.Discard, "", nil)
+	require.NoError(t, err)
 
 	_, _ = fmt.Fprintln(stdOut, "std-out")
 	_, _ = fmt.Fprintln(stdErr, "std-err")
@@ -130,7 +136,8 @@ func TestGroupErrorOnlyShowsOutputOnError(t *testing.T) {
 	var o output.Output = output.Group{
 		ErrorOnly: true,
 	}
-	stdOut, stdErr, cleanup := o.WrapWriter(&b, io.Discard, "", nil)
+	stdOut, stdErr, cleanup, err := o.WrapWriter(&b, io.Discard, "", nil)
+	require.NoError(t, err)
 
 	_, _ = fmt.Fprintln(stdOut, "std-out")
 	_, _ = fmt.Fprintln(stdErr, "std-err")
@@ -142,7 +149,8 @@ func TestGroupErrorOnlyShowsOutputOnError(t *testing.T) {
 func TestPrefixed(t *testing.T) { //nolint:paralleltest // cannot run in parallel
 	var b bytes.Buffer
 	var o output.Output = output.NewPrefixed()
-	w, _, cleanup := o.WrapWriter(&b, io.Discard, "prefix", nil)
+	w, _, cleanup, err := o.WrapWriter(&b, io.Discard, "prefix", nil)
+	require.NoError(t, err)
 
 	t.Run("simple use cases", func(t *testing.T) { //nolint:paralleltest // cannot run in parallel
 		b.Reset()
@@ -165,4 +173,59 @@ func TestPrefixed(t *testing.T) { //nolint:paralleltest // cannot run in paralle
 		require.NoError(t, cleanup(nil))
 		assert.Equal(t, "[prefix] Test!\n", b.String())
 	})
+}
+
+func TestWrapWriterLoadsCacheOnlyForTemplates(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name  string
+		style output.Output
+		loads int
+	}{
+		{"interleaved", output.NewInterleaved(), 0},
+		{"passthrough", output.Passthrough{}, 0},
+		{"prefixed", output.NewPrefixed(), 0},
+		{"logger", output.Logger{}, 0},
+		{"group without markers", output.Group{}, 0},
+		{"group with literal markers", output.Group{Begin: "begin", End: "end"}, 0},
+		{"group with template markers", output.Group{Begin: "{{.VALUE}}", End: "{{.VALUE}}"}, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			loads := 0
+			newCache := func() (*templater.Cache, error) {
+				loads++
+				return &templater.Cache{Vars: ast.NewVars(
+					&ast.VarElement{Key: "VALUE", Value: ast.Var{Value: "marker"}},
+				)}, nil
+			}
+			var b bytes.Buffer
+			w, _, closeWriter, err := tc.style.WrapWriter(&b, io.Discard, "prefix", newCache)
+			require.NoError(t, err)
+			_, err = fmt.Fprintln(w, "content")
+			require.NoError(t, err)
+			require.NoError(t, closeWriter(nil))
+			require.Equal(t, tc.loads, loads)
+			if tc.loads != 0 {
+				require.Equal(t, "marker\ncontent\nmarker\n", b.String())
+			}
+		})
+	}
+}
+
+func TestGroupReportsTemplateErrors(t *testing.T) {
+	t.Parallel()
+
+	expected := errors.New("cannot create cache")
+	_, _, _, err := (output.Group{Begin: "{{.VALUE}}"}).WrapWriter(io.Discard, io.Discard, "", func() (*templater.Cache, error) {
+		return nil, expected
+	})
+	require.ErrorIs(t, err, expected)
+
+	_, _, _, err = (output.Group{Begin: "{{.MISSING}}"}).WrapWriter(io.Discard, io.Discard, "", func() (*templater.Cache, error) {
+		return &templater.Cache{Namespaced: func([]string) (map[string]any, error) {
+			return nil, expected
+		}}, nil
+	})
+	require.ErrorIs(t, err, expected)
 }

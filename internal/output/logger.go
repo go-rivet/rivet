@@ -3,16 +3,14 @@ package output
 import (
 	"bytes"
 	"io"
-
-	"github.com/go-rivet/rivet/internal/templater"
 )
 
 type Logger struct{}
 
-func (l Logger) WrapWriter(stdOut, stdErr io.Writer, _ string, cache *templater.Cache) (io.Writer, io.Writer, CloseFunc) {
+func (l Logger) WrapWriter(stdOut, stdErr io.Writer, _ string, _ CacheFunc) (io.Writer, io.Writer, CloseFunc, error) {
 	lwOut := &LoggerWriter{writer: stdOut}
 	lwErr := &LoggerWriter{writer: stdErr}
-	return lwOut, lwErr, func(error) error { return nil }
+	return lwOut, lwErr, func(error) error { return nil }, nil
 }
 
 type LoggerWriter struct {

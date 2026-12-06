@@ -9,8 +9,11 @@ import (
 )
 
 type Output interface {
-	WrapWriter(stdOut, stdErr io.Writer, prefix string, cache *templater.Cache) (io.Writer, io.Writer, CloseFunc)
+	WrapWriter(stdOut, stdErr io.Writer, prefix string, newCache CacheFunc) (io.Writer, io.Writer, CloseFunc, error)
 }
+
+// CacheFunc creates a template cache when an output wrapper needs one.
+type CacheFunc func() (*templater.Cache, error)
 
 type CloseFunc func(err error) error
 

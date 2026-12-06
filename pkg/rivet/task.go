@@ -572,8 +572,12 @@ func (e *Executor) runCommand(ctx context.Context, t *ast.Task, call *Call, i in
 		if t.Interactive {
 			outputWrapper = output.Passthrough{}
 		}
-		cache := &templater.Cache{Vars: vars, Namespaced: e.namespacedVars(t, call, vars, true)}
-		stdOut, stdErr, closer := outputWrapper.WrapWriter(e.Stdout, e.Stderr, t.Prefix, cache)
+		stdOut, stdErr, closer, err := outputWrapper.WrapWriter(e.Stdout, e.Stderr, t.Prefix, func() (*templater.Cache, error) {
+			return &templater.Cache{Vars: vars, Namespaced: e.namespacedVars(t, call, vars, true)}, nil
+		})
+		if err != nil {
+			return err
+		}
 		rlog.Infof(ctx, "task: [%s] running Lua script\n", t.Name())
 		err = luascript.Run(ctx, &luascript.Options{
 			Script:       cmd.Lua,
@@ -641,12 +645,27 @@ func (e *Executor) runCommand(ctx context.Context, t *ast.Task, call *Call, i in
 		if t.Interactive {
 			outputWrapper = output.Passthrough{}
 		}
-		vars, err := e.taskVars(t, call, false)
-		outputTemplater := &templater.Cache{Vars: vars, Namespaced: e.namespacedVars(t, call, vars, false)}
-		if err != nil {
-			return fmt.Errorf("task: failed to get variables: %w", err)
+		var vars *ast.Vars
+		if len(t.Dotenv) > 0 {
+			// Preserve per-command dotenv validation even when output needs no template.
+			vars, err = e.taskVars(t, call, false)
+			if err != nil {
+				return fmt.Errorf("task: failed to get variables: %w", err)
+			}
 		}
-		stdOut, stdErr, closer := outputWrapper.WrapWriter(e.Stdout, e.Stderr, t.Prefix, outputTemplater)
+		stdOut, stdErr, closer, err := outputWrapper.WrapWriter(e.Stdout, e.Stderr, t.Prefix, func() (*templater.Cache, error) {
+			if vars == nil {
+				var err error
+				vars, err = e.taskVars(t, call, false)
+				if err != nil {
+					return nil, fmt.Errorf("task: failed to get variables: %w", err)
+				}
+			}
+			return &templater.Cache{Vars: vars, Namespaced: e.namespacedVars(t, call, vars, false)}, nil
+		})
+		if err != nil {
+			return err
+		}
 
 		// Advanced logging.
 		hash := func() string {

@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"io"
 	"sync"
-
-	"github.com/go-rivet/rivet/internal/templater"
 )
 
 type Interleaved struct {
@@ -16,7 +14,7 @@ func NewInterleaved() *Interleaved {
 	return &Interleaved{}
 }
 
-func (inter *Interleaved) WrapWriter(stdOut, stdErr io.Writer, _ string, _ *templater.Cache) (io.Writer, io.Writer, CloseFunc) {
+func (inter *Interleaved) WrapWriter(stdOut, stdErr io.Writer, _ string, _ CacheFunc) (io.Writer, io.Writer, CloseFunc, error) {
 	outW := &lineWriter{inter: inter, writer: stdOut}
 	errW := &lineWriter{inter: inter, writer: stdErr}
 	return outW, errW, func(error) error {
@@ -25,7 +23,7 @@ func (inter *Interleaved) WrapWriter(stdOut, stdErr io.Writer, _ string, _ *temp
 			return err
 		}
 		return errW.flush()
-	}
+	}, nil
 }
 
 type lineWriter struct {
