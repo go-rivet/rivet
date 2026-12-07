@@ -151,9 +151,10 @@ lint:
 	@echo "Running golangci-lint..."
 	golangci-lint run --fix ./...
 
-## generate: Generate documentation (AST based)
+## generate: Generate documentation and copy CLI reference to ../rivet-doc
 generate:
 	go generate ./...
+	cp build/doc/cli.md ../rivet-doc/docs/usage/cli.md
 
 ## mod: Download dependencies and tidy module files
 mod:

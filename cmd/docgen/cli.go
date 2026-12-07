@@ -215,5 +215,10 @@ func toUpperSnakeCase(s string) string {
 }
 
 func formatDoc(doc string) string {
-	return strings.ReplaceAll(doc, "\n", "<br>")
+	return strings.NewReplacer(
+		"\n", "<br>",
+		"[", `\[`,
+		"]", `\]`,
+		"|", `\|`,
+	).Replace(doc)
 }
