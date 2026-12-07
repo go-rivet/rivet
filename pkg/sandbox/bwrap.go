@@ -5,6 +5,7 @@ package sandbox
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -122,7 +123,7 @@ func (b *Bwrap) WriteDefaultConfig(path string) error {
 	return nil
 }
 
-func (b *Bwrap) Enter() error {
+func (b *Bwrap) Enter() (retErr error) {
 	if os.Getenv(activeEnvKey) == "1" {
 		return nil
 	}
@@ -160,14 +161,22 @@ func (b *Bwrap) Enter() error {
 	if err != nil {
 		return fmt.Errorf("open sandbox config: %w", err)
 	}
-	defer f.Close()
+	defer func() {
+		if err := f.Close(); err != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("close sandbox config: %w", err))
+		}
+	}()
 
 	fd, err := unix.MemfdCreate("rivet-bwrap-args", unix.MFD_CLOEXEC)
 	if err != nil {
 		return fmt.Errorf("create bwrap args file: %w", err)
 	}
 	argsFile := os.NewFile(uintptr(fd), "rivet-bwrap-args")
-	defer argsFile.Close()
+	defer func() {
+		if err := argsFile.Close(); err != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("close bwrap args: %w", err))
+		}
+	}()
 
 	reader := bufio.NewReader(f)
 	preambleIndex := 0
