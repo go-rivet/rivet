@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -20,8 +21,10 @@ import (
 	task "github.com/go-rivet/rivet/pkg/rivet"
 	"github.com/go-rivet/rivet/pkg/rivet/args"
 	"github.com/go-rivet/rivet/pkg/rivet/errors"
+	"github.com/go-rivet/rivet/pkg/rivet/taskfile"
 	"github.com/go-rivet/rivet/pkg/rivet/taskfile/ast"
 	"github.com/go-rivet/rivet/pkg/rlog"
+	"github.com/go-rivet/rivet/pkg/sandbox"
 )
 
 var flagConfig Config
@@ -85,6 +88,43 @@ func main() {
 		Format: flagConfig.LogFormat,
 		Color:  flagConfig.Color,
 	})
+
+	// Sandbox request? Enter (restart) in the sandbox.
+	if flagConfig.Sandbox != "" {
+		cfg := sandbox.Config{}
+		if !slices.Contains(sandbox.Available(), flagConfig.Sandbox) {
+			_, err := sandbox.New(flagConfig.Sandbox, cfg)
+			if err != nil {
+				rlog.Errorf(ctx, "%v\n", err)
+				exit(err)
+			}
+		}
+		// Check if already is inside the sandbox, if not, enter the sandbox.
+		if !sandbox.Active() {
+			if !flagConfig.Init && !flagConfig.Help && !flagConfig.Version {
+				root, err := NewExecutor(&flagConfig).FindRoot(ctx)
+				if err != nil {
+					rlog.Errorf(ctx, "%v\n", err)
+					exit(err)
+				}
+				cfg.RootDir = root.Dir()
+				if file, ok := root.(*taskfile.FileNode); ok {
+					cfg.TaskfileDir = filepath.Dir(file.Location())
+				}
+			}
+
+			sb, err := sandbox.New(flagConfig.Sandbox, cfg)
+			if err != nil {
+				rlog.Errorf(ctx, "%v\n", err)
+				exit(err)
+			}
+			if err := sb.Enter(); err != nil {
+				rlog.Errorf(ctx, "%v\n", err)
+				exit(err)
+			}
+			// At this point the process is now restarted in the sandbox environment.
+		}
+	}
 
 	// Log the operating conditions.
 	rlog.Debug(ctx, "Rivet operating conditions:", "envFile", envFile, "entrypoint", flagConfig.Taskfile)

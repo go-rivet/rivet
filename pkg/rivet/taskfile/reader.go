@@ -255,6 +255,11 @@ func (r *Reader) ReadDocuments(ctx context.Context, node Node) ([]*ast.Taskfile,
 	return r.readDocuments(ctx, node)
 }
 
+// ReadFileDocuments reads a local Taskfile without cleaning the Git cache.
+func (r *Reader) ReadFileDocuments(ctx context.Context, node *FileNode) ([]*ast.Taskfile, error) {
+	return r.readDocuments(ctx, node)
+}
+
 func (r *Reader) debugf(format string, a ...any) {
 	if r.debugFunc != nil {
 		r.debugFunc(fmt.Sprintf(format, a...))

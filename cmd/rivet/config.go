@@ -45,6 +45,9 @@ type Config struct {
 	Taskfile string `flag:"taskfile" sflag:"t" doc:"Choose which Taskfile to run."`
 	Global   bool   `sflag:"g" noenv:"true" doc:"Runs global Taskfile, from $HOME/{T,t}askfile.{yml,yaml}."`
 
+	// Sandbox flags
+	Sandbox string `doc:"Run in a sandboxed environment. [bwrap]."`
+
 	// Watch flags
 	Watch    bool          `sflag:"w" noenv:"true" doc:"Enables watch of the given task."`
 	Interval time.Duration `sflag:"I" noenv:"true" doc:"Interval to watch for changes."`

@@ -1,0 +1,4 @@
+# Test: unknown sandbox
+! rivet --sandbox=unknown
+! stdout .
+stderr 'sandbox: backend "unknown" not available'

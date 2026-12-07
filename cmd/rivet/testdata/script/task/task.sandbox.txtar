@@ -1,0 +1,8 @@
+! rivet --sandbox nonexistent
+stderr 'sandbox: backend "nonexistent" not available'
+
+-- Taskfile.yml --
+version: 42
+tasks:
+  default:
+    cmds: [echo should not run]

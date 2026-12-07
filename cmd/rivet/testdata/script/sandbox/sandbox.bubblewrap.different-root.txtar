@@ -1,0 +1,39 @@
+[!linux] skip 'bubblewrap is Linux-only'
+[!exec:bwrap] skip 'bubblewrap is not installed'
+
+mkdir one
+mkdir one/two
+mkdir one/two/three
+cd one/two/three
+
+# Test: parent Taskfile is visible outside the sandbox
+rivet hello
+stdout 'hello from root namespace'
+stdout 'USER_WORKING_DIR=.*/one/two/three'
+stdout 'ROOT_DIR=.+'
+
+# Test: root Taskfile is available inside the sandbox
+rivet --sandbox=bwrap hello
+stdout 'hello from root namespace'
+stdout 'USER_WORKING_DIR=.*/one/two/three'
+stdout 'ROOT_DIR=.+'
+! stderr .
+
+# Test: Taskfile outside an explicitly specified task directory
+rivet --sandbox=bwrap --taskfile $WORK/Taskfile.yml --dir $WORK/one/two/three hello
+stdout 'hello from root namespace'
+! stderr .
+
+-- Taskfile.yml --
+version: 42
+tasks:
+  hello:
+    cmds:
+      - echo hello from root namespace
+      - echo USER_WORKING_DIR={{.USER_WORKING_DIR}}
+      - echo ROOT_DIR={{.ROOT_DIR}}
+
+-- one/two/three/Taskfile.yml --
+version: 42
+namespace: inner
+tasks: {}

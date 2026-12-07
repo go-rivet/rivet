@@ -1,0 +1,61 @@
+[!linux] skip 'bubblewrap is Linux-only'
+[!exec:bwrap] skip 'bubblewrap is not installed'
+
+env LC_ALL=C
+mkdir one
+mkdir one/two
+mkdir one/two/three
+cd one/two/three
+
+# Test: access file inside the sandbox
+rivet --sandbox=bwrap cat
+stdout 'This file is inside the sandbox!'
+! stderr .
+
+# Test: access file in the root below the sandbox
+rivet --sandbox=bwrap cat-root
+stdout 'This file is inside the root!'
+! stderr .
+
+# Test: root is read-only
+! rivet --sandbox=bwrap write-root
+stderr '[Rr]ead-only file system'
+
+# Test: original working directory is writable
+rivet --sandbox=bwrap write-cwd
+exists created.txt
+
+# Test: existing config mounts can override a subtree of the automatic root mount
+rivet --sandbox=bwrap cat-hidden
+stdout 'visible before custom mount'
+exec sh -c 'printf "%s\n" --tmpfs "$1" >> "$2"' sh $WORK/hidden .rivet/bwrap.args
+cp .rivet/bwrap.args custom.args
+! rivet --sandbox=bwrap cat-hidden
+stderr 'secret\.txt.*[Nn]o such file or directory'
+cmp .rivet/bwrap.args custom.args
+
+-- Taskfile.yml --
+version: 42
+tasks:
+  cat:
+    cmds:
+      - cmd: 'cat "{{.ROOT_DIR}}/one/two/three/read.txt"'
+  cat-root:
+    cmds:
+      - cmd: 'cat "{{.ROOT_DIR}}/one/no-read.txt"'
+  write-root:
+    cmds:
+      - cmd: 'touch "{{.ROOT_DIR}}/one/no-read.txt"'
+  write-cwd:
+    cmds:
+      - cmd: 'echo written > "{{.USER_WORKING_DIR}}/created.txt"'
+  cat-hidden:
+    cmds:
+      - cmd: 'cat "{{.ROOT_DIR}}/hidden/secret.txt"'
+
+-- one/two/three/read.txt --
+This file is inside the sandbox!
+-- one/no-read.txt --
+This file is inside the root!
+-- hidden/secret.txt --
+visible before custom mount

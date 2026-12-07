@@ -53,20 +53,6 @@ GOBIN=$(or $(shell go env GOBIN),$(GOPATH)/bin)
 # Default target runs help to guide the user
 all: help
 
-# quiet_test: run a verbose go test command; print the PASS/SKIP lines and package
-# results, and for failing tests only, their own output
-define quiet_test
-out=$$(mktemp); $(1) >$$out 2>&1; rc=$$?; \
-awk '\
-/^=== (RUN|CONT|PAUSE|NAME) / { cur=$$3; next } \
-/^ *--- FAIL/ { n=$$3; failed[n]=1; print; next } \
-/^ *--- (PASS|SKIP)/ { print; next } \
-/^(PASS|ok|FAIL)([ \t]|$$)/ { print; cur=""; next } \
-{ buf[cur]=buf[cur] $$0 "\n" } \
-END { for (n in failed) if (length(buf[n])) printf "\n=== output of %s\n%s", n, buf[n]; if (length(buf[""])) printf "\n%s", buf[""] }' $$out; \
-rm -f $$out; exit $$rc
-endef
-
 ## build: Build the binary for the current OS/Architecture using Docker
 build: $(BUILD_DIR)/$(BINARY_NAME)
 $(BUILD_DIR)/$(BINARY_NAME): $(SRCS) Makefile tools/toolchain/Dockerfile go.mod go.sum
@@ -104,12 +90,12 @@ run: build
 ## test: Run all project tests (TEST=pattern filters tests and script subtests)
 test:
 	@echo "Running tests..."
-	@$(call quiet_test,CC="$(ZIG) cc" CGO_ENABLED=1 go test -v -count=1 -run="$(TEST)" ./...)
+	@CC="$(ZIG) cc" CGO_ENABLED=1 go tool gotestsum --format pkgname-and-test-fails --format-hide-empty-pkg --hide-summary=skipped -- -count=1 -run="$(TEST)" ./...
 
 ## test-all: Run all tests with race detection
 test-all:
 	@echo "Running tests..."
-	@$(call quiet_test,CC="$(ZIG) cc" CGO_ENABLED=1 go test -v -race ./...)
+	@CC="$(ZIG) cc" CGO_ENABLED=1 go tool gotestsum --format pkgname-and-test-fails --format-hide-empty-pkg --hide-summary=skipped -- -race ./...
 
 ## bench: Run the selected benchmark (BENCH=BenchmarkRivet, BENCHTIME=3x by default); PROFILE=1 collects profiles
 BENCH_DIR = bench_profiles

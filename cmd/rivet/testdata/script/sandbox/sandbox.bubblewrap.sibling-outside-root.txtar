@@ -1,0 +1,30 @@
+[!linux] skip 'bubblewrap is Linux-only'
+[!exec:bwrap] skip 'bubblewrap is not installed'
+
+env LC_ALL=C
+mkdir one
+mkdir one/two
+mkdir one/two/three
+mkdir one/two/four
+cd one/two/three
+
+# Test: sibling file is accessible without the sandbox
+rivet cat
+stdout 'This file is outside the root!'
+! stderr .
+
+# Test: sibling file outside the root is inaccessible in the sandbox
+! rivet --sandbox=bwrap cat
+! stdout .
+stderr 'no-read\.txt.*[Nn]o such file or directory'
+stderr 'Failed to run task "cat"'
+
+-- one/two/three/Taskfile.yml --
+version: 42
+tasks:
+  cat:
+    cmds:
+      - cmd: cat ../four/no-read.txt
+
+-- one/two/four/no-read.txt --
+This file is outside the root!

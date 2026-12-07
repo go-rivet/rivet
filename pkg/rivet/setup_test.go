@@ -40,7 +40,7 @@ func TestRootSearchReusesDocuments(t *testing.T) {
 
 			e := NewExecutor(WithDir(dir))
 			e.ctx = context.Background()
-			node, documents, err := e.getRootNode()
+			node, documents, err := e.getRootNode(false)
 			require.NoError(t, err)
 			require.Equal(t, path, node.Location())
 			require.NotEmpty(t, documents)
@@ -84,7 +84,7 @@ func TestRootSearchReusesAncestorDocuments(t *testing.T) {
 
 	e := NewExecutor(WithDir(child))
 	e.ctx = context.Background()
-	node, documents, err := e.getRootNode()
+	node, documents, err := e.getRootNode(false)
 	require.NoError(t, err)
 	require.Equal(t, path, node.Location())
 	require.NoError(t, os.Remove(path))
@@ -92,6 +92,29 @@ func TestRootSearchReusesAncestorDocuments(t *testing.T) {
 	require.Same(t, documents[0], e.Taskfile)
 	_, ok := e.TaskfileDAG.Taskfile("child")
 	require.True(t, ok)
+}
+
+func TestFindRootWithoutSetup(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("TMPDIR", dir)
+	cacheDir := filepath.Join(dir, "task-git-repos")
+	require.NoError(t, os.Mkdir(cacheDir, 0o755))
+	path := filepath.Join(dir, "Taskfile.yml")
+	require.NoError(t, os.WriteFile(path, []byte("version: 42\ntasks: {}\n"), 0o644))
+	child := filepath.Join(dir, "child")
+	require.NoError(t, os.Mkdir(child, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(child, "Taskfile.yml"),
+		[]byte("version: 42\nnamespace: child\ntasks: {}\n"), 0o644))
+
+	e := NewExecutor(WithDir(child))
+	node, err := e.FindRoot(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, path, node.Location())
+	require.Nil(t, e.Taskfile)
+	require.Nil(t, e.TaskfileDAG)
+	require.Equal(t, TempDir{}, e.TempDir)
+	_, err = os.Stat(cacheDir)
+	require.NoError(t, err)
 }
 
 func TestSourceScansSeeFilesCreatedAfterDiscovery(t *testing.T) {

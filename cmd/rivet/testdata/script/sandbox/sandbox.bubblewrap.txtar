@@ -1,0 +1,12 @@
+[!linux] skip 'bubblewrap is Linux-only'
+[!exec:bwrap] skip 'bubblewrap is not installed'
+
+# Test: init with sandbox
+rivet --init --sandbox=bwrap
+exists Taskfile.yml
+exists .rivet/bwrap.args
+
+# Test: with sandbox
+rivet --sandbox=bwrap
+stdout 'Hello, world!'
+! stderr .

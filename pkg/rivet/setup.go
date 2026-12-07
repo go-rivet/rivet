@@ -25,7 +25,7 @@ import (
 func (e *Executor) Setup(ctx context.Context) error {
 	e.ctx = ctx
 
-	node, documents, err := e.getRootNode()
+	node, documents, err := e.getRootNode(false)
 	if err != nil {
 		return err
 	}
@@ -54,7 +54,14 @@ func (e *Executor) Setup(ctx context.Context) error {
 	return nil
 }
 
-func (e *Executor) getRootNode() (taskfile.Node, []*ast.Taskfile, error) {
+// FindRoot locates the root Taskfile without setting up the executor.
+func (e *Executor) FindRoot(ctx context.Context) (taskfile.Node, error) {
+	e.ctx = ctx
+	node, _, err := e.getRootNode(true)
+	return node, err
+}
+
+func (e *Executor) getRootNode(locateOnly bool) (taskfile.Node, []*ast.Taskfile, error) {
 	node, err := taskfile.NewRootNode(e.Entrypoint, e.Dir, e.Insecure, e.Timeout,
 		taskfile.WithCACert(e.CACert),
 		taskfile.WithCert(e.Cert),
@@ -70,7 +77,7 @@ func (e *Executor) getRootNode() (taskfile.Node, []*ast.Taskfile, error) {
 	}
 	var documents []*ast.Taskfile
 	if e.Entrypoint == "" {
-		node, documents = e.findV42RootNode(node)
+		node, documents = e.findV42RootNode(node, locateOnly)
 	}
 	e.RootDir = node.Dir()
 	if len(e.Dir) == 0 {
@@ -85,7 +92,7 @@ func (e *Executor) getRootNode() (taskfile.Node, []*ast.Taskfile, error) {
 // version 42 Taskfile with a document that has no namespace, skipping nearer
 // Taskfiles that only declare namespaces. If none is found, found is returned.
 // Successfully read documents for the selected node are returned for reuse.
-func (e *Executor) findV42RootNode(found taskfile.Node) (taskfile.Node, []*ast.Taskfile) {
+func (e *Executor) findV42RootNode(found taskfile.Node, locateOnly bool) (taskfile.Node, []*ast.Taskfile) {
 	if _, ok := found.(*taskfile.FileNode); !ok {
 		return found, nil
 	}
@@ -99,7 +106,12 @@ func (e *Executor) findV42RootNode(found taskfile.Node) (taskfile.Node, []*ast.T
 		if err != nil {
 			continue
 		}
-		documents, err := reader.ReadDocuments(ctx, candidate)
+		var documents []*ast.Taskfile
+		if locateOnly {
+			documents, err = reader.ReadFileDocuments(ctx, candidate)
+		} else {
+			documents, err = reader.ReadDocuments(ctx, candidate)
+		}
 		if err != nil {
 			continue
 		}
