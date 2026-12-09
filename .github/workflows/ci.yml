@@ -61,10 +61,21 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Configure Go Environment
+        id: go
         uses: actions/setup-go@v7
         with:
           go-version-file: 'go.mod'
-          cache: true
+          cache: false
+
+      - name: Cache Go dependencies and build
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: test-go-baseline-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            test-go-baseline-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-
 
       - name: Configure Zig Toolchain
         uses: mlugg/setup-zig@v2
@@ -78,6 +89,8 @@ jobs:
           bwrap --unshare-user --ro-bind / / -- /usr/bin/true
           
       - name: Execute Makefile Test Target
+        env:
+          CGO_CFLAGS: "-O2 -g -mcpu=baseline"
         run: |
           make test
 
