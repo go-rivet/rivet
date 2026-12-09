@@ -70,6 +70,9 @@ make lint
 # Run a single script test.
 make test TEST=TestScript/vars/vars.sh.cache
 
+# Run Docker sandbox integration tests (requires Docker).
+RIVET_TEST_DOCKER_IMAGE=ghcr.io/go-rivet/rivet:latest-alpine make test TEST=TestScript/sandbox
+
 # Other make commands:
 make help
 ```
@@ -79,8 +82,7 @@ make help
 
 This project is licensed under the MIT License. 
 
-* Copyright (c) 2026 Timothy Rule (Modifications and current project)
-* Copyright (c) 2016 Andrey Nering (Original base project)
+* Copyright (c) 2026 Timothy Rule
 
 See the [LICENSE][license-url] file for the full license text.
 

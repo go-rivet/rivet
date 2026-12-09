@@ -54,6 +54,8 @@ jobs:
     name: Tests
     runs-on: ubuntu-latest
     needs: build
+    env:
+      RIVET_TEST_DOCKER_IMAGE: ghcr.io/go-rivet/rivet:latest-alpine
     permissions:
       contents: read
     steps:
@@ -87,6 +89,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y bubblewrap
           bwrap --unshare-user --ro-bind / / -- /usr/bin/true
+          docker pull "$RIVET_TEST_DOCKER_IMAGE"
           
       - name: Execute Makefile Test Target
         env:
