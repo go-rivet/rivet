@@ -1,0 +1,14 @@
+[!linux] [!darwin] skip 'Docker sandbox is only supported on Linux and macOS'
+
+# The fake Docker command captures the actual docker run arguments.
+chmod 0755 fakebin/docker
+env PATH=$WORK/fakebin${:}$PATH
+exec env -u RIVET_SANDBOX_DOCKER_IMAGE rivet --init --sandbox=docker
+exists .rivet/docker.yml
+stdout '^ghcr.io/go-rivet/rivet:latest-alpine$'
+stdout '^--entrypoint\n/usr/local/bin/rivet\n'
+stdout '^type=bind,src=[^,]+,dst=[^,]+$'
+
+-- fakebin/docker --
+#!/bin/sh
+printf '%s\n' "$@"

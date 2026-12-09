@@ -228,11 +228,21 @@ func (b *Bwrap) Enter() (retErr error) {
 		return fmt.Errorf("clear cloexec on args fd: %w", err)
 	}
 
+	workDir, err := os.Getwd()
+	if err != nil {
+		return fmt.Errorf("get working directory: %w", err)
+	}
+	rivetDir, err := ensureRivetDir(workDir)
+	if err != nil {
+		return err
+	}
+
 	args := []string{b.binPath}
 	for _, dir := range dirs {
 		args = append(args, "--ro-bind", dir, dir)
 	}
-	args = append(args, "--args", fmt.Sprintf("%d", argsFile.Fd()), "--ro-bind", resolvedExe, resolvedExe, "--", resolvedExe)
+	args = append(args, "--args", fmt.Sprintf("%d", argsFile.Fd()),
+		"--ro-bind", resolvedExe, resolvedExe, "--ro-bind", rivetDir, rivetDir, "--", resolvedExe)
 	args = append(args, os.Args[1:]...)
 
 	env := append(filterEnv(os.Environ(), activeEnvKey), activeEnvKey+"=1")

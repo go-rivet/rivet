@@ -1,0 +1,21 @@
+[!linux] [!darwin] skip 'Docker sandbox is only supported on Linux and macOS'
+
+chmod 0755 fakebin/docker
+env PATH=$WORK/fakebin${:}$PATH
+
+# An operator-provided image takes precedence over the configured default.
+env RIVET_SANDBOX_DOCKER_IMAGE=ghcr.io/go-rivet/rivet:v0.42.0-alpine
+rivet --sandbox=docker hello
+stdout '^ghcr.io/go-rivet/rivet:v0.42.0-alpine$'
+! stdout '^ghcr.io/go-rivet/rivet:latest-alpine$'
+
+-- Taskfile.yml --
+version: 42
+tasks:
+  hello:
+    cmds:
+      - echo hello
+
+-- fakebin/docker --
+#!/bin/sh
+printf '%s\n' "$@"

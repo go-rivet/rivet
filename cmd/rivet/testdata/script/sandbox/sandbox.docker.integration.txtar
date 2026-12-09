@@ -1,0 +1,74 @@
+[!linux] [!darwin] skip 'Docker sandbox is only supported on Linux and macOS'
+[!exec:docker] skip 'Docker is not installed'
+[!docker-integration] skip 'Set RIVET_TEST_DOCKER_IMAGE to a compatible Rivet image to run Docker integration tests'
+
+env RIVET_SANDBOX_DOCKER_IMAGE=$RIVET_TEST_DOCKER_IMAGE
+env LC_ALL=C
+mkdir one/two/three
+cd one/two/three
+
+# The discovered root and Taskfile are visible; the working directory is writable.
+rivet --sandbox=docker cat-root
+stdout 'root file'
+rivet --sandbox=docker write-cwd
+exists created.txt
+
+# A configured writable bind cannot override the protected config directory.
+exec sh -c 'printf "image: ghcr.io/go-rivet/rivet:latest-alpine\nentrypoint: /usr/local/bin/rivet\nnetwork: bridge\npass_environment: true\nmounts:\n  - source: %s\n    target: %s\n    read_only: false\n" "$1" "$1" > .rivet/docker.yml' sh $WORK/one/two/three/.rivet
+cp .rivet/docker.yml original.yml
+! rivet --sandbox=docker write-config
+stderr '[Rr]ead-only file system'
+! rivet --sandbox=docker remove-config
+stderr '[Rr]ead-only file system'
+! rivet --sandbox=docker create-config
+stderr '[Rr]ead-only file system'
+! rivet --sandbox=docker rename-config-dir
+stderr '[Rr]esource busy|[Rr]ead-only file system'
+cmp .rivet/docker.yml original.yml
+! exists .rivet/bwrap.args
+
+# The host can still edit the configuration.
+exec sh -c 'printf "# host edit\n" >> .rivet/docker.yml'
+
+# The root is read-only outside the writable working directory.
+! rivet --sandbox=docker write-root
+stderr '[Rr]ead-only file system'
+
+# A Taskfile outside the execution directory is mounted separately.
+rivet --sandbox=docker --taskfile $WORK/other/Taskfile.yml --dir $WORK/one/two/three hello
+stdout 'external taskfile'
+
+-- Taskfile.yml --
+version: 42
+tasks:
+  cat-root:
+    cmds:
+      - cat "{{.ROOT_DIR}}/root.txt"
+  write-root:
+    cmds:
+      - touch "{{.ROOT_DIR}}/root.txt"
+  write-cwd:
+    cmds:
+      - echo written > "{{.USER_WORKING_DIR}}/created.txt"
+  write-config:
+    cmds:
+      - echo changed >> "{{.USER_WORKING_DIR}}/.rivet/docker.yml"
+  remove-config:
+    cmds:
+      - rm "{{.USER_WORKING_DIR}}/.rivet/docker.yml"
+  create-config:
+    cmds:
+      - touch "{{.USER_WORKING_DIR}}/.rivet/bwrap.args"
+  rename-config-dir:
+    cmds:
+      - mv "{{.USER_WORKING_DIR}}/.rivet" "{{.USER_WORKING_DIR}}/rivet-old"
+
+-- root.txt --
+root file
+
+-- other/Taskfile.yml --
+version: 42
+tasks:
+  hello:
+    cmds:
+      - echo external taskfile

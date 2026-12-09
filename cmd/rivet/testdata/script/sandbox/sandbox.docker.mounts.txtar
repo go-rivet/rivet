@@ -1,0 +1,48 @@
+[!linux] [!darwin] skip 'Docker sandbox is only supported on Linux and macOS'
+
+chmod 0755 fakebin/docker
+env PATH=$WORK/fakebin${:}$PATH
+mkdir one/two/three
+cd one/two/three
+
+# The root is mounted read-only and the working directory is mounted read-write.
+exec env -u RIVET_SANDBOX_DOCKER_IMAGE rivet --sandbox=docker hello
+stdout '^type=bind,src=[^,]+,dst=[^,]+,readonly$'
+stdout '^type=bind,src=.*/one/two/three,dst=.*/one/two/three$'
+
+# An explicitly located taskfile outside the execution directory stays visible.
+exec env -u RIVET_SANDBOX_DOCKER_IMAGE rivet --sandbox=docker --taskfile $WORK/other/Taskfile.yml --dir $WORK/one/two/three hello
+stdout '^type=bind,src=.*/other,dst=.*/other,readonly$'
+stdout '^type=bind,src=.*/one/two/three,dst=.*/one/two/three$'
+
+# Custom mounts can make the root writable, but not make the workdir read-only.
+exec sh -c 'printf "image: example/image\nentrypoint: /usr/local/bin/rivet\nnetwork: none\nmounts:\n  - source: %s\n    target: %s\n  - source: %s\n    target: %s\n    read_only: true\n  - source: relative\n    target: /shared\n    read_only: true\n" "$1" "$1" "$2" "$2" > .rivet/docker.yml' sh $WORK $WORK/one/two/three
+exec env -u RIVET_SANDBOX_DOCKER_IMAGE rivet --sandbox=docker hello
+stdout '^type=bind,src=[^,]+,dst=[^,]+$'
+! stdout '^type=bind,src=[^,]+,dst=[^,]+,readonly\n--mount\ntype=bind,src=.*/one/two/three/relative'
+stdout '^type=bind,src=.*/one/two/three/relative,dst=/shared,readonly$'
+stdout '^type=bind,src=.*/one/two/three,dst=.*/one/two/three$'
+! stdout '^type=bind,src=.*/one/two/three,dst=.*/one/two/three,readonly$'
+
+# A nested mount must not bypass the read-only configuration directory.
+exec sh -c 'printf "  - source: %s\n    target: %s\n" "$1" "$2" >> .rivet/docker.yml' sh $WORK/one/two/three/relative $WORK/one/two/three/.rivet/docker.yml
+! exec env -u RIVET_SANDBOX_DOCKER_IMAGE rivet --sandbox=docker hello
+stderr 'inside protected sandbox config directory'
+
+-- Taskfile.yml --
+version: 42
+tasks:
+  hello:
+    cmds:
+      - echo hello
+
+-- other/Taskfile.yml --
+version: 42
+tasks:
+  hello:
+    cmds:
+      - echo hello
+
+-- fakebin/docker --
+#!/bin/sh
+printf '%s\n' "$@"

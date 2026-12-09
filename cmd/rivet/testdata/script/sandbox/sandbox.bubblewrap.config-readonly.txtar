@@ -1,0 +1,43 @@
+[!linux] skip 'bubblewrap is Linux-only'
+[!exec:bwrap] skip 'bubblewrap is not installed'
+
+env LC_ALL=C
+rivet --sandbox=bwrap write-workdir
+exists created.txt
+exists .rivet/bwrap.args
+
+# Even a custom writable bind must not override protection of .rivet.
+exec sh -c 'printf "%s\n" --bind "$1" "$1" >> "$1/bwrap.args"' sh $WORK/.rivet
+cp .rivet/bwrap.args original.args
+! rivet --sandbox=bwrap write-config
+stderr '[Rr]ead-only file system'
+! rivet --sandbox=bwrap remove-config
+stderr '[Rr]ead-only file system'
+! rivet --sandbox=bwrap create-config
+stderr '[Rr]ead-only file system'
+! rivet --sandbox=bwrap rename-dir
+stderr '[Rr]esource busy|[Rr]ead-only file system'
+cmp .rivet/bwrap.args original.args
+! exists .rivet/docker.yml
+
+# The host can still edit the configuration.
+exec sh -c 'printf "# host edit\n" >> .rivet/bwrap.args'
+
+-- Taskfile.yml --
+version: 42
+tasks:
+  write-workdir:
+    cmds:
+      - echo written > created.txt
+  write-config:
+    cmds:
+      - echo changed >> .rivet/bwrap.args
+  remove-config:
+    cmds:
+      - rm .rivet/bwrap.args
+  create-config:
+    cmds:
+      - touch .rivet/docker.yml
+  rename-dir:
+    cmds:
+      - mv .rivet rivet-old

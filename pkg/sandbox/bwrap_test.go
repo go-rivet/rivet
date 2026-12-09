@@ -52,6 +52,7 @@ func TestBwrapExecArguments(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestBwrapExecHelper$", "--", "argument with spaces")
+	cmd.Dir = dir
 	cmd.Env = append(os.Environ(),
 		"PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"RIVET_TEST_BWRAP_HELPER=1",
@@ -75,8 +76,10 @@ func TestBwrapExecArguments(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSuffix(string(argv), "\n"), "\n")
-	if len(lines) < 8 || lines[0] != "--args" || lines[2] != "--ro-bind" ||
-		lines[3] != lines[4] || lines[5] != "--" || lines[6] != lines[3] ||
+	if len(lines) < 11 || lines[0] != "--args" || lines[2] != "--ro-bind" ||
+		lines[3] != lines[4] || lines[5] != "--ro-bind" ||
+		lines[6] != filepath.Join(dir, ".rivet") || lines[7] != lines[6] ||
+		lines[8] != "--" || lines[9] != lines[3] ||
 		lines[len(lines)-1] != "argument with spaces" {
 		t.Fatalf("unexpected bwrap arguments: %q", argv)
 	}
@@ -135,6 +138,7 @@ func TestBwrapRootArguments(t *testing.T) {
 				t.Fatal(err)
 			}
 			cmd := exec.Command(os.Args[0], "-test.run=^TestBwrapExecHelper$")
+			cmd.Dir = dir
 			cmd.Env = append(os.Environ(),
 				"PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"),
 				"RIVET_TEST_BWRAP_HELPER=1",

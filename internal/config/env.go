@@ -6,6 +6,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -109,9 +110,9 @@ func FindEnvFile(taskfilePath string) string {
 	return ""
 }
 
-// LoadEnv loads environment variables from a single env file
-// without overwriting variables already present in the environment.
-func LoadEnv(filename string) error {
+// LoadEnv loads environment variables from a single env file without overwriting
+// existing environment variables or loading the excluded keys.
+func LoadEnv(filename string, excludedKeys ...string) error {
 	if _, err := os.Stat(filename); err != nil {
 		if os.IsNotExist(err) {
 			return nil
@@ -125,6 +126,9 @@ func LoadEnv(filename string) error {
 	}
 
 	for key, val := range envMap {
+		if slices.Contains(excludedKeys, key) {
+			continue
+		}
 		if _, exists := os.LookupEnv(key); !exists {
 			if err := os.Setenv(key, val); err != nil {
 				return err

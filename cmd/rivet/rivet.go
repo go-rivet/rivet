@@ -53,10 +53,12 @@ func main() {
 	}
 
 	// Load env file if present before parsing flags.
+	// Capture the image override first so workspace env files cannot change the sandbox image.
+	dockerImage := os.Getenv(sandbox.DockerImageEnv)
 	var envFile string
 	taskfilePath := config.PeekTaskfilePath(os.Args[1:])
 	if envFile = config.FindEnvFile(taskfilePath); envFile != "" {
-		if err := config.LoadEnv(envFile); err != nil {
+		if err := config.LoadEnv(envFile, sandbox.ActiveEnv); err != nil {
 			exit(err)
 		}
 	}
@@ -91,7 +93,7 @@ func main() {
 
 	// Sandbox request? Enter (restart) in the sandbox.
 	if flagConfig.Sandbox != "" {
-		cfg := sandbox.Config{}
+		cfg := sandbox.Config{DockerImage: dockerImage}
 		if !slices.Contains(sandbox.Available(), flagConfig.Sandbox) {
 			_, err := sandbox.New(flagConfig.Sandbox, cfg)
 			if err != nil {

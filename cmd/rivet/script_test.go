@@ -4,6 +4,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -38,8 +39,15 @@ func TestScript(t *testing.T) {
 		t.Run(filepath.Base(dir), func(t *testing.T) {
 			testscript.Run(t, testscript.Params{
 				Dir: dir,
+				Condition: func(cond string) (bool, error) {
+					if cond == "docker-integration" {
+						return os.Getenv("RIVET_TEST_DOCKER_IMAGE") != "", nil
+					}
+					return false, fmt.Errorf("unknown condition %q", cond)
+				},
 				Setup: func(env *testscript.Env) error {
 					env.Setenv("NO_COLOR", "1")
+					env.Setenv("RIVET_TEST_DOCKER_IMAGE", os.Getenv("RIVET_TEST_DOCKER_IMAGE"))
 					return nil
 				},
 			})
