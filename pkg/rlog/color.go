@@ -15,19 +15,12 @@ var (
 	// State variable to toggle coloring globally
 	NoColor = false
 
-	attrsReset       = envColor("COLOR_RESET", 0)
-	attrsFgBlue      = envColor("COLOR_BLUE", 34)
-	attrsFgGreen     = envColor("COLOR_GREEN", 32)
-	attrsFgCyan      = envColor("COLOR_CYAN", 36)
-	attrsFgYellow    = envColor("COLOR_YELLOW", 33)
-	attrsFgMagenta   = envColor("COLOR_MAGENTA", 35)
-	attrsFgRed       = envColor("COLOR_RED", 31)
-	attrsFgHiBlue    = envColor("COLOR_BRIGHT_BLUE", 94)
-	attrsFgHiGreen   = envColor("COLOR_BRIGHT_GREEN", 92)
-	attrsFgHiCyan    = envColor("COLOR_BRIGHT_CYAN", 96)
-	attrsFgHiYellow  = envColor("COLOR_BRIGHT_YELLOW", 93)
-	attrsFgHiMagenta = envColor("COLOR_BRIGHT_MAGENTA", 95)
-	attrsFgHiRed     = envColor("COLOR_BRIGHT_RED", 91)
+	attrsReset     = envColor("COLOR_RESET", 0)
+	attrsFgGreen   = envColor("COLOR_GREEN", 32)
+	attrsFgCyan    = envColor("COLOR_CYAN", 36)
+	attrsFgYellow  = envColor("COLOR_YELLOW", 33)
+	attrsFgMagenta = envColor("COLOR_MAGENTA", 35)
+	attrsFgRed     = envColor("COLOR_RED", 31)
 )
 
 func init() {
@@ -101,10 +94,6 @@ func Default() PrintFunc {
 	return newFprintfFunc(attrsReset)
 }
 
-func Blue() PrintFunc {
-	return newFprintfFunc(attrsFgBlue)
-}
-
 func Green() PrintFunc {
 	return newFprintfFunc(attrsFgGreen)
 }
@@ -123,51 +112,4 @@ func Magenta() PrintFunc {
 
 func Red() PrintFunc {
 	return newFprintfFunc(attrsFgRed)
-}
-
-func BrightBlue() PrintFunc {
-	return newFprintfFunc(attrsFgHiBlue)
-}
-
-func BrightGreen() PrintFunc {
-	return newFprintfFunc(attrsFgHiGreen)
-}
-
-func BrightCyan() PrintFunc {
-	return newFprintfFunc(attrsFgHiCyan)
-}
-
-func BrightYellow() PrintFunc {
-	return newFprintfFunc(attrsFgHiYellow)
-}
-
-func BrightMagenta() PrintFunc {
-	return newFprintfFunc(attrsFgHiMagenta)
-}
-
-func BrightRed() PrintFunc {
-	return newFprintfFunc(attrsFgHiRed)
-}
-
-// newSprintFunc creates a helper that returns a colored string instead of writing to a stream
-func newSprintFunc(attrs []int) func(string, ...any) string {
-	var codes []string
-	for _, attr := range attrs {
-		codes = append(codes, strconv.Itoa(attr))
-	}
-	sequence := "\033[" + strings.Join(codes, ";") + "m"
-	clearSeq := "\033[0m"
-
-	return func(format string, a ...any) string {
-		msg := fmt.Sprintf(format, a...)
-		if NoColor {
-			return msg
-		}
-		return sequence + msg + clearSeq
-	}
-}
-
-// RedString replaces color.RedString natively
-func RedString(format string, a ...any) string {
-	return newSprintFunc(attrsFgRed)(format, a...)
 }

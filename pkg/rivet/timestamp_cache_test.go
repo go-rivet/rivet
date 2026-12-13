@@ -57,10 +57,4 @@ func TestTimestampValueCache(t *testing.T) {
 		t.Fatalf("changed-input get = %v, %v; expected a new timestamp snapshot", third, err)
 	}
 
-	changedSnapshot := cache.snapshot
-	cache.clear()
-	fourth, err := cache.get(changed, checker)
-	if err != nil || fourth == nil || cache.snapshot == changedSnapshot {
-		t.Fatalf("get after clear = %v, %v; expected a fresh timestamp snapshot", fourth, err)
-	}
 }

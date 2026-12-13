@@ -30,18 +30,6 @@ func NewBaseNode(dir string, opts ...NodeOption) *baseNode {
 	return node
 }
 
-func WithParent(parent Node) NodeOption {
-	return func(node *baseNode) {
-		node.parent = parent
-	}
-}
-
-func WithChecksum(checksum string) NodeOption {
-	return func(node *baseNode) {
-		node.checksum = checksum
-	}
-}
-
 func (node *baseNode) Parent() Node {
 	return node.parent
 }

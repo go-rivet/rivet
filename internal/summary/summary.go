@@ -10,15 +10,6 @@ import (
 	"github.com/go-rivet/rivet/pkg/rlog"
 )
 
-func PrintTasks(ctx context.Context, t *ast.Taskfile, c []string) {
-	for i, call := range c {
-		PrintSpaceBetweenSummaries(ctx, i)
-		if task, ok := t.Tasks.Get(call); ok {
-			PrintTask(ctx, task)
-		}
-	}
-}
-
 func PrintSpaceBetweenSummaries(ctx context.Context, i int) {
 	spaceRequired := i > 0
 	if !spaceRequired {

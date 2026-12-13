@@ -8,11 +8,6 @@ const (
 	CodeUnknown            // Used when no other exit code is appropriate
 )
 
-// TaskRC related exit codes
-const (
-	CodeTaskRCNotFoundError int = iota + 50
-)
-
 // Taskfile related exit codes
 const (
 	CodeTaskfileNotFound int = iota + 100
@@ -64,9 +59,4 @@ func Is(err, target error) bool {
 // As wraps the standard errors.As function so that we don't need to alias that package.
 func As(err error, target any) bool {
 	return errors.As(err, target)
-}
-
-// Unwrap wraps the standard errors.Unwrap function so that we don't need to alias that package.
-func Unwrap(err error) error {
-	return errors.Unwrap(err)
 }

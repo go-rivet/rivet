@@ -358,26 +358,6 @@ func (o *watchOption) ApplyToExecutor(e *Executor) {
 	e.Watch = o.watch
 }
 
-// WithVerbose tells the [Executor] to output more information about the tasks
-// that are run.
-func WithVerbose(verbose bool) ExecutorOption {
-	return &verboseOption{verbose}
-}
-
-type verboseOption struct {
-	verbose bool
-}
-
-func (o *verboseOption) ApplyToExecutor(e *Executor) {
-	if e.LevelVar == nil {
-		e.LevelVar = new(slog.LevelVar)
-		e.LevelVar.Set(slog.LevelInfo)
-	}
-	if o.verbose {
-		e.LevelVar.Set(slog.LevelDebug)
-	}
-}
-
 func WithLevelVar(levelVar *slog.LevelVar) ExecutorOption {
 	return &verboseLevelVar{levelVar}
 }
@@ -388,26 +368,6 @@ type verboseLevelVar struct {
 
 func (o *verboseLevelVar) ApplyToExecutor(e *Executor) {
 	e.LevelVar = o.levelVar
-}
-
-// WithSilent tells the [Executor] to suppress all output except for the output
-// of the tasks that are run.
-func WithSilent(silent bool) ExecutorOption {
-	return &silentOption{silent}
-}
-
-type silentOption struct {
-	silent bool
-}
-
-func (o *silentOption) ApplyToExecutor(e *Executor) {
-	if e.LevelVar == nil {
-		e.LevelVar = new(slog.LevelVar)
-		e.LevelVar.Set(slog.LevelInfo)
-	}
-	if o.silent {
-		e.LevelVar.Set(slog.LevelWarn)
-	}
 }
 
 // WithDisableFuzzy tells the [Executor] to disable fuzzy matching for task names.
@@ -434,19 +394,6 @@ type assumeYesOption struct {
 
 func (o *assumeYesOption) ApplyToExecutor(e *Executor) {
 	e.AssumeYes = o.assumeYes
-}
-
-// WithAssumeTerm is used for testing purposes to simulate a terminal.
-func WithAssumeTerm(assumeTerm bool) ExecutorOption {
-	return &assumeTermOption{assumeTerm}
-}
-
-type assumeTermOption struct {
-	assumeTerm bool
-}
-
-func (o *assumeTermOption) ApplyToExecutor(e *Executor) {
-	e.AssumeTerm = o.assumeTerm
 }
 
 // WithInteractive tells the [Executor] to prompt for missing required variables.
@@ -586,19 +533,6 @@ func (o *taskSorterOption) ApplyToExecutor(e *Executor) {
 	e.TaskSorter = o.sorter
 }
 
-// WithStdin sets the [Executor]'s standard input [io.Reader].
-func WithStdin(stdin io.Reader) ExecutorOption {
-	return &stdinOption{stdin}
-}
-
-type stdinOption struct {
-	stdin io.Reader
-}
-
-func (o *stdinOption) ApplyToExecutor(e *Executor) {
-	e.Stdin = o.stdin
-}
-
 // WithStdout sets the [Executor]'s standard output [io.Writer].
 func WithStdout(stdout io.Writer) ExecutorOption {
 	return &stdoutOption{stdout}
@@ -623,22 +557,6 @@ type stderrOption struct {
 
 func (o *stderrOption) ApplyToExecutor(e *Executor) {
 	e.Stderr = o.stderr
-}
-
-// WithIO sets the [Executor]'s standard input, output, and error to the same
-// [io.ReadWriter].
-func WithIO(rw io.ReadWriter) ExecutorOption {
-	return &ioOption{rw}
-}
-
-type ioOption struct {
-	rw io.ReadWriter
-}
-
-func (o *ioOption) ApplyToExecutor(e *Executor) {
-	e.Stdin = o.rw
-	e.Stdout = o.rw
-	e.Stderr = o.rw
 }
 
 // WithFailfast tells the [Executor] whether or not to check the version of

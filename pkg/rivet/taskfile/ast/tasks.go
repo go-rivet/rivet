@@ -1,15 +1,12 @@
 package ast
 
 import (
-	"fmt"
 	"iter"
 	"slices"
-	"strings"
 	"sync"
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/go-rivet/rivet/internal/filepathext"
 	"github.com/go-rivet/rivet/internal/orderedmap"
 	"github.com/go-rivet/rivet/internal/sort"
 	"github.com/go-rivet/rivet/pkg/rivet/errors"
@@ -120,96 +117,6 @@ func (t *Tasks) Values(sorter sort.Sorter) iter.Seq[*Task] {
 	}
 }
 
-func (t1 *Tasks) Merge(t2 *Tasks, include *Include, includedTaskfileVars *Vars) error {
-	defer t2.mutex.RUnlock()
-	t2.mutex.RLock()
-	for name, v := range t2.All(nil) {
-		// We do a deep copy of the task struct here to ensure that no data can
-		// be changed elsewhere once the taskfile is merged.
-		task := v.DeepCopy()
-		// Set the task to internal if EITHER the included task or the included
-		// taskfile are marked as internal
-		task.Internal = task.Internal || (include != nil && include.Internal)
-		taskName := name
-
-		// if the task is in the exclude list, don't add it to the merged taskfile
-		if slices.Contains(include.Excludes, name) {
-			continue
-		}
-
-		if !include.Flatten {
-			// Add namespaces to task dependencies
-			for _, dep := range task.Deps {
-				if dep != nil && dep.Task != "" {
-					dep.Task = taskNameWithNamespace(dep.Task, include.Namespace)
-				}
-			}
-
-			// Add namespaces to task commands
-			for _, cmd := range task.Cmds {
-				if cmd != nil && cmd.Task != "" {
-					cmd.Task = taskNameWithNamespace(cmd.Task, include.Namespace)
-				}
-			}
-
-			// Add namespaces to task aliases
-			for i, alias := range task.Aliases {
-				task.Aliases[i] = taskNameWithNamespace(alias, include.Namespace)
-			}
-
-			// Add namespace aliases
-			if include != nil {
-				for _, namespaceAlias := range include.Aliases {
-					task.Aliases = append(task.Aliases, taskNameWithNamespace(task.Task, namespaceAlias))
-					for _, alias := range v.Aliases {
-						task.Aliases = append(task.Aliases, taskNameWithNamespace(alias, namespaceAlias))
-					}
-				}
-			}
-
-			taskName = taskNameWithNamespace(name, include.Namespace)
-			task.Namespace = include.Namespace
-			task.Task = taskName
-		}
-
-		if include.AdvancedImport {
-			task.Dir = filepathext.SmartJoin(include.Dir, task.Dir)
-			if task.IncludeVars == nil {
-				task.IncludeVars = NewVars()
-			}
-			task.IncludeVars.Merge(include.Vars, nil)
-			task.IncludedTaskfileVars = includedTaskfileVars.DeepCopy()
-		}
-
-		if _, ok := t1.Get(taskName); ok {
-			return &errors.TaskNameFlattenConflictError{
-				TaskName: taskName,
-				Include:  include.Namespace,
-			}
-		}
-		// Add the task to the merged taskfile
-		t1.Set(taskName, task)
-	}
-
-	// If the included Taskfile has a default task, is not flattened and the
-	// parent namespace has no task with a matching name, we can add an alias so
-	// that the user can run the included Taskfile's default task without
-	// specifying its full name. If the parent namespace has aliases, we add
-	// another alias for each of them.
-	_, t2DefaultExists := t2.Get("default")
-	_, t1NamespaceExists := t1.Get(include.Namespace)
-	if t2DefaultExists && !t1NamespaceExists && !include.Flatten {
-		defaultTaskName := fmt.Sprintf("%s:default", include.Namespace)
-		t1DefaultTask, ok := t1.Get(defaultTaskName)
-		if ok {
-			t1DefaultTask.Aliases = append(t1DefaultTask.Aliases, include.Namespace)
-			t1DefaultTask.Aliases = slices.Concat(t1DefaultTask.Aliases, include.Aliases)
-		}
-	}
-
-	return nil
-}
-
 func (t *Tasks) UnmarshalYAML(node *yaml.Node) error {
 	if t == nil || t.om == nil {
 		*t = *NewTasks()
@@ -243,11 +150,4 @@ func (t *Tasks) UnmarshalYAML(node *yaml.Node) error {
 	}
 
 	return errors.NewTaskfileDecodeError(nil, node).WithTypeMessage("tasks")
-}
-
-func taskNameWithNamespace(taskName string, namespace string) string {
-	if after, ok := strings.CutPrefix(taskName, NamespaceSeparator); ok {
-		return after
-	}
-	return fmt.Sprintf("%s%s%s", namespace, NamespaceSeparator, taskName)
 }

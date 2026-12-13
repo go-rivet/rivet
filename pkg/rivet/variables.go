@@ -33,12 +33,6 @@ func (cache *timestampValueCache) get(t *ast.Task, checker *fingerprint.Timestam
 	return value, err
 }
 
-func (cache *timestampValueCache) clear() {
-	cache.task = nil
-	cache.value = nil
-	cache.snapshot = nil
-}
-
 func sameTimestampInputs(a, b *ast.Task) bool {
 	if a.Task != b.Task || a.Dir != b.Dir {
 		return false
