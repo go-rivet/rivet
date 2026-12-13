@@ -133,6 +133,7 @@ func (t *Task) UnmarshalYAML(node *yaml.Node) error {
 				if err := valNode.Decode(&t.Lua); err != nil {
 					return errors.NewTaskfileDecodeError(err, valNode)
 				}
+			case "ext":
 			case "run":
 				t.Run = valNode.Value
 			case "prefix":
@@ -148,7 +149,9 @@ func (t *Task) UnmarshalYAML(node *yaml.Node) error {
 			case "ignore_error":
 				_ = valNode.Decode(&t.IgnoreError)
 			case "vars":
-				_ = valNode.Decode(&t.Vars)
+				if err := valNode.Decode(&t.Vars); err != nil {
+					return errors.NewTaskfileDecodeError(err, valNode)
+				}
 			case "prompt":
 				_ = valNode.Decode(&t.Prompt)
 			case "requires":

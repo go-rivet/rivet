@@ -1,0 +1,40 @@
+# Extension payloads are ignored by Rivet, including during task hashing.
+rivet
+stdout 'hello'
+
+# Rivet ignores extension values without validating their shape.
+rivet -t scalar-ext.yml
+stdout 'hello'
+
+-- Taskfile.yml --
+version: 42
+run: when_changed
+ext:
+  dev.go-rivet/doc:
+    content: [not, validated, by, rivet]
+vars:
+  MESSAGE:
+    sh: echo hello
+    ext:
+      dev.go-rivet/doc:
+        examples: [{1: value}]
+tasks:
+  default:
+    ext:
+      dev.go-rivet/doc:
+        examples: [{1: value}]
+    cmds:
+      - echo "{{.MESSAGE}}"
+
+-- scalar-ext.yml --
+version: 42
+ext: arbitrary
+tasks:
+  default:
+    ext: [arbitrary, values]
+    vars:
+      MESSAGE:
+        sh: echo hello
+        ext: arbitrary
+    cmds:
+      - echo "{{.MESSAGE}}"

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.go-rivet.dev/schema/latest/ext/dev.go-rivet/doc.schema.json",
+  "title": "Rivet documentation extension",
+  "type": "object",
+  "properties": {
+    "content": { "type": "string", "description": "Documentation content in Markdown." },
+    "instructions": { "type": "string" },
+    "examples": {
+      "type": "array",
+      "items": {}
+    }
+  },
+  "additionalProperties": false
+}

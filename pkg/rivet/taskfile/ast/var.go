@@ -24,12 +24,13 @@ func (v *Var) UnmarshalYAML(node *yaml.Node) error {
 		}
 
 		switch key {
-		case "sh", "ref", "map", "live", "dir":
+		case "sh", "ref", "map", "live", "dir", "ext":
 			for i := 0; i < len(node.Content); i += 2 {
 				keyNode := node.Content[i]
 				valNode := node.Content[i+1]
 
 				switch keyNode.Value {
+				case "ext":
 				case "sh":
 					_ = valNode.Decode(&v.Sh)
 				case "ref":

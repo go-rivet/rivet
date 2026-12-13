@@ -64,6 +64,7 @@ func (tf *Taskfile) UnmarshalYAML(node *yaml.Node) error {
 		var taskfile struct {
 			Version   *semver.Version
 			Namespace string
+			Ext       yaml.Node
 			Output    Output
 			Includes  *Includes
 			Set       []string

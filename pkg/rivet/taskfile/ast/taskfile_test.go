@@ -1,6 +1,7 @@
 package ast_test
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -108,6 +109,91 @@ vars:
 		err := yaml.Unmarshal([]byte(test.content), test.v)
 		require.NoError(t, err)
 		assert.Equal(t, test.expected, test.v)
+	}
+}
+
+func TestExtParse(t *testing.T) {
+	t.Parallel()
+
+	const content = `
+version: 42
+extensions: &docs
+  dev.go-rivet/doc:
+    examples:
+      - {42: value}
+defaults: &defaults
+  ext: *docs
+<<: *defaults
+vars:
+  FOO:
+    sh: echo foo
+    ext: *docs
+tasks:
+  build:
+    <<: *defaults
+    vars:
+      BAR:
+        ext: *docs
+        sh: echo bar
+    cmds:
+      - echo build
+`
+	var taskfile ast.Taskfile
+	require.NoError(t, yaml.Unmarshal([]byte(content), &taskfile))
+
+	variable, ok := taskfile.Vars.Get("FOO")
+	require.True(t, ok)
+	require.NotNil(t, variable.Sh)
+	assert.Equal(t, "echo foo", *variable.Sh)
+	task, ok := taskfile.Tasks.Get("build")
+	require.True(t, ok)
+	variable, ok = task.Vars.Get("BAR")
+	require.True(t, ok)
+	require.NotNil(t, variable.Sh)
+	assert.Equal(t, "echo bar", *variable.Sh)
+	_, err := json.Marshal(task)
+	require.NoError(t, err)
+}
+
+func TestExtDoesNotChangeTaskOrVar(t *testing.T) {
+	t.Parallel()
+
+	var without, with ast.Task
+	require.NoError(t, yaml.Unmarshal([]byte("cmds: [echo ok]\nvars: {FOO: {sh: echo foo}}\n"), &without))
+	require.NoError(t, yaml.Unmarshal([]byte(`
+ext:
+  dev.go-rivet/doc:
+    arbitrary: [1, {2: value}]
+cmds: [echo ok]
+vars:
+  FOO:
+    sh: echo foo
+    ext: {any-extension: {anything: true}}
+`), &with))
+	withoutJSON, err := json.Marshal(without)
+	require.NoError(t, err)
+	withJSON, err := json.Marshal(with)
+	require.NoError(t, err)
+	assert.JSONEq(t, string(withoutJSON), string(withJSON))
+}
+
+func TestExtIsIgnored(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]string{
+		"taskfile":      "ext: scalar",
+		"taskfile null": "ext: null",
+		"task":          "tasks: {build: {ext: [arbitrary, values]}}",
+		"global var":    "vars: {FOO: {ext: scalar}}",
+		"task var":      "tasks: {build: {vars: {FOO: {ext: scalar}}}}",
+		"alias":         "value: &value scalar\ntasks: {build: {ext: *value}}",
+	}
+	for name, content := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var taskfile ast.Taskfile
+			require.NoError(t, yaml.Unmarshal([]byte("version: 42\n"+content+"\n"), &taskfile))
+		})
 	}
 }
 

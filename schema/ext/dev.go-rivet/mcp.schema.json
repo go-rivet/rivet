@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.go-rivet.dev/schema/latest/ext/dev.go-rivet/mcp.schema.json",
+  "title": "Model Context Protocol tasks extension",
+  "description": "Configuration for the dev.go-rivet/mcp extension. The root accepts any one position; consumers must validate against #/$defs/taskfile, #/$defs/task, or #/$defs/var for the actual position. Exposure defaults and precedence, internal-task handling, tool-name mapping and collision handling, and input argument selection and typing are integration policies.",
+  "anyOf": [
+    { "$ref": "#/$defs/taskfile" },
+    { "$ref": "#/$defs/task" },
+    { "$ref": "#/$defs/var" }
+  ],
+  "$defs": {
+    "taskfile": {
+      "type": "object",
+      "properties": {
+        "expose_by_default": {
+          "type": "boolean",
+          "description": "Taskfile-wide exposure preference; defaults, overrides, and internal-task handling are determined by the integration."
+        },
+        "default_ttl": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Taskfile-level TTL preference in milliseconds from task creation, not an execution timeout or a post-completion retention guarantee. Precedence and interaction with a client-requested TTL are determined by the integration."
+        }
+      },
+      "additionalProperties": false
+    },
+    "task": {
+      "type": "object",
+      "properties": {
+        "expose": {
+          "type": "boolean",
+          "description": "Task-specific exposure preference; precedence and internal-task handling are determined by the integration."
+        },
+        "task_support": {
+          "type": "string",
+          "enum": ["forbidden", "optional", "required"],
+          "description": "MCP execution.taskSupport for the tool. A missing MCP taskSupport defaults to forbidden; task-augmented calls also require server capability negotiation."
+        },
+        "ttl": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Task-specific TTL preference in milliseconds from task creation, not an execution timeout or a post-completion retention guarantee. Precedence and interaction with a client-requested TTL are determined by the integration."
+        },
+        "poll_interval": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Suggested MCP polling interval in milliseconds."
+        },
+        "annotations": { "$ref": "#/$defs/annotations" }
+      },
+      "additionalProperties": false
+    },
+    "var": {
+      "type": "object",
+      "properties": {
+        "pattern": {
+          "type": "string",
+          "description": "JSON Schema pattern for a string input. Argument selection, types, defaults, and requiredness are determined by the integration."
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "type": "object",
+      "description": "MCP tool behavior hints; integrations map these fields to MCP annotation names and must not treat them as authorization.",
+      "properties": {
+        "read_only": { "type": "boolean" },
+        "destructive": { "type": "boolean" },
+        "idempotent": { "type": "boolean" },
+        "open_world": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    }
+  }
+}

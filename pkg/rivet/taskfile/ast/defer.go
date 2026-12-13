@@ -39,7 +39,9 @@ func (d *Defer) UnmarshalYAML(node *yaml.Node) error {
 			case "lua":
 				lua = valNode.Value
 			case "vars":
-				_ = valNode.Decode(&d.Vars)
+				if err := valNode.Decode(&d.Vars); err != nil {
+					return errors.NewTaskfileDecodeError(err, valNode)
+				}
 			}
 		}
 		if hasMultipleCommandTypes(d.Cmd, d.Task, lua) {

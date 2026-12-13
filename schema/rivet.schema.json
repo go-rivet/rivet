@@ -1,0 +1,330 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.go-rivet.dev/schema/latest/rivet.schema.json",
+  "title": "Rivet Taskfile",
+  "description": "JSON Schema for Rivet version 42 Taskfiles.",
+  "type": "object",
+  "required": ["version"],
+  "properties": {
+    "version": {
+      "description": "Taskfile schema version.",
+      "oneOf": [
+        { "const": 42 },
+        { "const": "42" }
+      ]
+    },
+    "namespace": {
+      "type": "string",
+      "description": "Namespace prefix applied to tasks in this Taskfile."
+    },
+    "ext": { "$ref": "#/$defs/ext" },
+    "output": {
+      "oneOf": [
+        { "type": "string" },
+        {
+          "type": "object",
+          "properties": {
+            "group": { "$ref": "#/$defs/outputGroup" }
+          },
+          "required": ["group"],
+          "additionalProperties": true
+        }
+      ]
+    },
+    "set": { "$ref": "#/$defs/stringList" },
+    "shopt": { "$ref": "#/$defs/stringList" },
+    "vars": { "$ref": "#/$defs/vars" },
+    "tasks": {
+      "type": "object",
+      "description": "Tasks keyed by their name.",
+      "additionalProperties": { "$ref": "#/$defs/task" }
+    },
+    "dotenv": { "$ref": "#/$defs/stringList" },
+    "run": { "type": "string" },
+    "interval": {
+      "oneOf": [
+        { "type": "string" },
+        { "type": "integer" }
+      ]
+    },
+    "imports": {
+      "type": "array",
+      "description": "Taskfiles to import.",
+      "items": { "$ref": "#/$defs/import" }
+    },
+    "includes": {
+      "type": "object",
+      "description": "Taskfiles to include, keyed by namespace.",
+      "additionalProperties": { "$ref": "#/$defs/include" }
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "ext": {
+      "type": "object",
+      "description": "Generic extension data.",
+      "additionalProperties": true
+    },
+    "stringList": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "vars": {
+      "type": "object",
+      "description": "Variables keyed by variable name.",
+      "additionalProperties": { "$ref": "#/$defs/variable" }
+    },
+    "variable": {
+      "description": "A literal value or a typed variable declaration.",
+      "oneOf": [
+        { "type": ["string", "number", "integer", "boolean", "null", "array"] },
+        {
+          "type": "object",
+          "properties": {
+            "sh": { "type": "string" },
+            "ref": { "type": "string" },
+            "map": {},
+            "live": {},
+            "dir": { "type": "string" },
+            "ext": { "$ref": "#/$defs/ext" }
+          },
+          "additionalProperties": true
+        }
+      ]
+    },
+    "task": {
+      "description": "A task definition, command string, or list of commands.",
+      "oneOf": [
+        { "$ref": "#/$defs/taskObject" },
+        {
+          "type": "array",
+          "items": { "$ref": "#/$defs/command" }
+        },
+        { "type": "string" }
+      ]
+    },
+    "taskObject": {
+      "type": "object",
+      "properties": {
+        "lua": { "type": "string" },
+        "ext": { "$ref": "#/$defs/ext" },
+        "cmds": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/command" }
+        },
+        "deps": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/dependency" }
+        },
+        "label": { "type": "string" },
+        "desc": { "type": "string" },
+        "summary": { "type": "string" },
+        "prompt": {
+          "oneOf": [
+            { "type": "string" },
+            { "$ref": "#/$defs/stringList" }
+          ]
+        },
+        "requires": { "$ref": "#/$defs/requires" },
+        "aliases": { "$ref": "#/$defs/stringList" },
+        "transform": { "$ref": "#/$defs/transform" },
+        "sources": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/glob" }
+        },
+        "generates": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/glob" }
+        },
+        "dir": { "type": "string" },
+        "set": { "$ref": "#/$defs/stringList" },
+        "shopt": { "$ref": "#/$defs/stringList" },
+        "vars": { "$ref": "#/$defs/vars" },
+        "dotenv": { "$ref": "#/$defs/stringList" },
+        "interactive": { "type": "boolean" },
+        "internal": { "type": "boolean" },
+        "prefix": { "type": "string" },
+        "ignore_error": { "type": "boolean" },
+        "run": { "type": "string" },
+        "platforms": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "watch": { "type": "boolean" },
+        "failfast": { "type": "boolean" }
+      },
+      "not": {
+        "required": ["cmd"]
+      },
+      "additionalProperties": true
+    },
+    "command": {
+      "description": "A shell command, Lua command, or task call.",
+      "oneOf": [
+        { "type": "string" },
+        {
+          "type": "object",
+          "properties": {
+            "cmd": { "type": "string" },
+            "lua": { "type": "string" },
+            "task": { "type": "string" },
+            "set": { "$ref": "#/$defs/stringList" },
+            "shopt": { "$ref": "#/$defs/stringList" },
+            "vars": { "$ref": "#/$defs/vars" },
+            "ignore_error": { "type": "boolean" },
+            "defer": { "$ref": "#/$defs/deferredCommand" },
+            "platforms": {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          },
+          "anyOf": [
+            { "required": ["cmd"] },
+            { "required": ["lua"] },
+            { "required": ["task"] },
+            { "required": ["defer"] }
+          ],
+          "additionalProperties": true
+        }
+      ]
+    },
+    "deferredCommand": {
+      "oneOf": [
+        { "type": "string" },
+        {
+          "type": "object",
+          "properties": {
+            "cmd": { "type": "string" },
+            "task": { "type": "string" },
+            "vars": { "$ref": "#/$defs/vars" }
+          },
+          "anyOf": [
+            { "required": ["cmd"] },
+            { "required": ["task"] }
+          ],
+          "additionalProperties": true
+        }
+      ]
+    },
+    "dependency": {
+      "type": "object",
+      "properties": {
+        "task": { "type": "string" },
+        "cmd": { "type": "string" },
+        "vars": { "$ref": "#/$defs/vars" }
+      },
+      "oneOf": [
+        { "required": ["task"], "not": { "required": ["cmd"] } },
+        { "required": ["cmd"], "not": { "required": ["task"] } }
+      ],
+      "additionalProperties": true
+    },
+    "requires": {
+      "type": "object",
+      "properties": {
+        "vars": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/requiredVariable" }
+        }
+      },
+      "additionalProperties": true
+    },
+    "requiredVariable": {
+      "oneOf": [
+        { "type": "string" },
+        {
+          "type": "object",
+          "properties": {
+            "name": { "type": "string" },
+            "enum": { "$ref": "#/$defs/enumConstraint" }
+          },
+          "additionalProperties": true
+        }
+      ]
+    },
+    "enumConstraint": {
+      "oneOf": [
+        { "$ref": "#/$defs/stringList" },
+        {
+          "type": "object",
+          "properties": {
+            "ref": { "type": "string" }
+          },
+          "required": ["ref"],
+          "additionalProperties": true
+        }
+      ]
+    },
+    "transform": {
+      "type": "object",
+      "properties": {
+        "matches": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/glob" }
+        },
+        "yields": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/glob" }
+        },
+        "subst": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "glob": {
+      "oneOf": [
+        { "type": "string" },
+        {
+          "type": "object",
+          "properties": {
+            "exclude": { "type": "string" }
+          },
+          "required": ["exclude"],
+          "additionalProperties": true
+        }
+      ]
+    },
+    "outputGroup": {
+      "type": "object",
+      "properties": {
+        "begin": { "type": "string" },
+        "end": { "type": "string" },
+        "error_only": { "type": "boolean" }
+      },
+      "additionalProperties": true
+    },
+    "import": {
+      "type": "object",
+      "properties": {
+        "uri": { "type": "string" },
+        "as": { "type": "string" },
+        "headers": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "vars": { "$ref": "#/$defs/vars" }
+      },
+      "required": ["uri"],
+      "additionalProperties": true
+    },
+    "include": {
+      "oneOf": [
+        { "type": "string" },
+        {
+          "type": "object",
+          "properties": {
+            "taskfile": { "type": "string" },
+            "dir": { "type": "string" },
+            "checksum": { "type": "string" },
+            "optional": { "type": "boolean" },
+            "internal": { "type": "boolean" },
+            "flatten": { "type": "boolean" },
+            "aliases": { "$ref": "#/$defs/stringList" },
+            "excludes": { "$ref": "#/$defs/stringList" },
+            "vars": { "$ref": "#/$defs/vars" }
+          },
+          "additionalProperties": true
+        }
+      ]
+    }
+  }
+}

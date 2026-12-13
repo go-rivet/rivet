@@ -84,7 +84,9 @@ func (c *Cmd) UnmarshalYAML(node *yaml.Node) error {
 			case "shopt":
 				_ = valNode.Decode(&c.Shopt)
 			case "vars":
-				_ = valNode.Decode(&c.Vars)
+				if err := valNode.Decode(&c.Vars); err != nil {
+					return errors.NewTaskfileDecodeError(err, valNode)
+				}
 			case "platforms":
 				_ = valNode.Decode(&c.Platforms)
 			case "defer":

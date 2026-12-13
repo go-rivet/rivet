@@ -180,7 +180,9 @@ func (include *Include) UnmarshalYAML(node *yaml.Node) error {
 			case "excludes":
 				_ = valNode.Decode(&include.Excludes)
 			case "vars":
-				_ = valNode.Decode(&include.Vars)
+				if err := valNode.Decode(&include.Vars); err != nil {
+					return errors.NewTaskfileDecodeError(err, valNode)
+				}
 			}
 		}
 		include.AdvancedImport = true
