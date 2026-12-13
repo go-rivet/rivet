@@ -41,7 +41,8 @@ tasks:
         vars:
           N: '2'
   called:
-    cmd: echo dep task for {{.N}}
+    cmds:
+      - cmd: echo dep task for {{.N}}
 
 -- Invalid.yml --
 version: 42
@@ -51,4 +52,5 @@ tasks:
       - task: other
         cmd: echo hi
   other:
-    cmd: echo other
+    cmds:
+      - cmd: echo other

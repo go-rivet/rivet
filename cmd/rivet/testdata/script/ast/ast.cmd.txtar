@@ -7,6 +7,9 @@ stdout 'cmd at task cmds multiline'
 stdout 'cmd at defer map'
 stdout 'cmd at dep'
 
+! rivet -t task-cmd.yml
+stdout '"cmd" is not supported at task level; use "cmds"'
+
 -- Taskfile.yml --
 version: 42
 tasks:
@@ -19,10 +22,11 @@ tasks:
       - task: at_defer
       - task: at_dep
   at_task_cmd:
-    cmd: echo cmd at task cmd
+    cmds:
+      - echo cmd at task cmd
   at_task_cmd_map:
-    cmd:
-      cmd: echo cmd at task cmd map
+    cmds:
+      - cmd: echo cmd at task cmd map
   at_task_cmds:
     cmds:
       - cmd: echo cmd at task cmds
@@ -39,3 +43,9 @@ tasks:
       - cmd: echo cmd at dep
     cmds:
       - echo after dep
+
+-- task-cmd.yml --
+version: 42
+tasks:
+  default:
+    cmd: echo unexpected

@@ -28,8 +28,11 @@ tasks:
         vars:
           I: '{{.TEXT | replace "world" "dependency"}}'
   a:
-    cmd: echo dep a
+    cmds:
+      - cmd: echo dep a
   b:
-    cmd: echo dep b {{.V}}
+    cmds:
+      - cmd: echo dep b {{.V}}
   c:
-    cmd: echo dep for {{.I}}
+    cmds:
+      - cmd: echo dep for {{.I}}

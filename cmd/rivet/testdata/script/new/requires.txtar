@@ -37,13 +37,15 @@ tasks:
   missing-var:
     requires:
       vars: [FOO]
-    cmd: echo "{{.FOO}}"
+    cmds:
+      - cmd: echo "{{.FOO}}"
   var-defined-in-task:
     vars:
       FOO: bar
     requires:
       vars: [FOO]
-    cmd: echo "{{.FOO}}"
+    cmds:
+      - cmd: echo "{{.FOO}}"
   validation-var-dynamic:
     vars:
       FOO:
@@ -61,7 +63,8 @@ tasks:
   require-before-compile:
     requires:
       vars: [MY_VAR]
-    cmd: |
-      {{range .MY_VAR | splitList " " }}
-        echo {{.}}
-      {{end}}
+    cmds:
+      - cmd: |
+          {{range .MY_VAR | splitList " " }}
+            echo {{.}}
+          {{end}}

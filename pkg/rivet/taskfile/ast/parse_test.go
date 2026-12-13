@@ -67,7 +67,6 @@ func TestParseRejectsForAndIf(t *testing.T) {
 		"task preconditions": "preconditions: ['true']",
 		"command for":        "cmds: [{cmd: echo ok, for: [one, two]}]",
 		"command if":         "cmds: [{cmd: echo ok, if: 'false'}]",
-		"single command if":  "cmd: {cmd: echo ok, if: ''}",
 		"dependency for":     "deps: [{task: other, for: [one, two]}]",
 		"dependency if":      "deps: [{task: other, if: 'true'}]",
 		"deferred for":       "cmds: [{defer: {cmd: echo ok, for: [one, two]}}]",
@@ -84,6 +83,27 @@ func TestParseRejectsForAndIf(t *testing.T) {
 			var decodeErr *riveterrors.TaskfileDecodeError
 			require.ErrorAs(t, err, &decodeErr)
 			require.Equal(t, strconv.Quote(field)+" is not supported in version 42; use Lua", decodeErr.Message)
+		})
+	}
+}
+
+func TestParseRejectsTaskLevelCmd(t *testing.T) {
+	t.Parallel()
+
+	for _, fields := range []string{
+		"cmd: echo ok",
+		"cmd: {cmd: echo ok}",
+		"cmd: echo ok\n    cmds: [echo other]",
+		"cmds: [echo other]\n    cmd: echo ok",
+	} {
+		t.Run(fields, func(t *testing.T) {
+			t.Parallel()
+			var node yaml.Node
+			require.NoError(t, yaml.Unmarshal([]byte("version: 42\ntasks:\n  example:\n    "+fields+"\n"), &node))
+			_, err := ast.Parse(&node)
+			var decodeErr *riveterrors.TaskfileDecodeError
+			require.ErrorAs(t, err, &decodeErr)
+			require.Equal(t, `"cmd" is not supported at task level; use "cmds"`, decodeErr.Message)
 		})
 	}
 }

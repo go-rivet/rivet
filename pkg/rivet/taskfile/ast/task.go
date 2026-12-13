@@ -112,8 +112,6 @@ func (t *Task) UnmarshalYAML(node *yaml.Node) error {
 		return nil
 
 	case yaml.MappingNode:
-		var hasCmd, hasCmds bool
-		var singleCmd *Cmd
 		var sources, generates []*Glob
 
 		for i := 0; i < len(node.Content); i += 2 {
@@ -179,22 +177,9 @@ func (t *Task) UnmarshalYAML(node *yaml.Node) error {
 				if err := valNode.Decode(&t.Cmds); err != nil {
 					return err
 				}
-				hasCmds = true
 			case "cmd":
-				var cmd Cmd
-				if err := valNode.Decode(&cmd); err != nil {
-					return err
-				}
-				singleCmd = &cmd
-				hasCmd = true
+				return errors.NewTaskfileDecodeError(nil, keyNode).WithMessage(`"cmd" is not supported at task level; use "cmds"`)
 			}
-		}
-
-		if hasCmd && hasCmds {
-			return errors.NewTaskfileDecodeError(nil, node).WithMessage("task cannot have both cmd and cmds")
-		}
-		if hasCmd {
-			t.Cmds = []*Cmd{singleCmd}
 		}
 
 		if t.Transform == nil && (len(sources) > 0 || len(generates) > 0) {
