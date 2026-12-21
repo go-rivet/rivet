@@ -14,6 +14,7 @@ import (
 	"mvdan.cc/sh/v3/shell"
 	"mvdan.cc/sh/v3/syntax"
 
+	"github.com/go-rivet/rivet/internal/filepathext"
 	"github.com/go-rivet/rivet/pkg/rivet/errors"
 )
 
@@ -98,6 +99,63 @@ var escapeReplacer = strings.NewReplacer(
 	")", `\)`,
 )
 
+// shellSyntax lists the characters that the shell parser treats as syntax.
+const shellSyntax = "\\ &()'\"$`;|<>!{}#~\t\n\r"
+
+func newEscaper(chars string) *strings.Replacer {
+	var pairs []string
+	for _, c := range chars {
+		if isGlobSpace(c) {
+			// A backslash before a newline is a line continuation, so quote whitespace.
+			pairs = append(pairs, string(c), "'"+string(c)+"'")
+		} else {
+			pairs = append(pairs, string(c), `\`+string(c))
+		}
+	}
+	return strings.NewReplacer(pairs...)
+}
+
+var (
+	// dirEscaper makes a directory literal, including its glob characters.
+	dirEscaper = newEscaper(shellSyntax + "*?[")
+	// patternEscaper makes a pattern literal, except for its glob characters.
+	patternEscaper = newEscaper(shellSyntax)
+)
+
+// GlobPatterns resolves the shell syntax of the glob g (quotes, escapes and
+// variables) into literal patterns. Quotes only group text: wildcards in quoted
+// text are still wildcards.
+func GlobPatterns(g string) ([]string, error) {
+	return shell.Fields(PrepareGlob(g), nil)
+}
+
+// JoinPattern joins a directory and a pattern from [GlobPatterns] into a string
+// for shell parsing in which only the wildcards of the pattern are active.
+func JoinPattern(dir, p string) string {
+	p = patternEscaper.Replace(p)
+	if filepathext.IsAbs(p) || dir == "" {
+		return p
+	}
+	return dirEscaper.Replace(filepath.ToSlash(dir)) + "/" + p
+}
+
+// PrepareGlob makes a glob safe for shell parsing: unquoted whitespace is kept
+// as part of the pattern and, on Windows, path separators become '/'.
+func PrepareGlob(g string) string {
+	return prepareGlob(g, filepath.Separator == '\\')
+}
+
+// JoinGlob joins a directory and a glob into a string for shell parsing. The
+// directory is a literal path, so its shell syntax (e.g. "Program Files (x86)")
+// is escaped. The glob is prepared with [PrepareGlob].
+func JoinGlob(dir, g string) string {
+	g = PrepareGlob(g)
+	if filepathext.IsAbs(g) || dir == "" {
+		return g
+	}
+	return dirEscaper.Replace(filepath.ToSlash(dir)) + "/" + g
+}
+
 func escape(s string) string {
 	s = filepath.ToSlash(s)
 	return escapeReplacer.Replace(s)
@@ -123,16 +181,64 @@ func ExpandLiteral(s string) (string, error) {
 	return expand.Literal(cfg, word)
 }
 
-// ExpandGlobPatterns applies shell field expansion without expanding filesystem
-// globs, leaving the resulting patterns for a glob matcher.
-func ExpandGlobPatterns(s string) ([]string, error) {
-	s = filepath.ToSlash(s)
-	s = strings.ReplaceAll(s, " ", `\ `)
-	fields, err := shell.Fields(s, nil)
+// ExpandGlobPatterns applies shell field expansion to the glob g without
+// expanding filesystem globs, leaving the resulting patterns for a glob
+// matcher. Relative patterns are joined to dir, which is never parsed.
+func ExpandGlobPatterns(dir, g string) ([]string, error) {
+	fields, err := GlobPatterns(g)
 	if err != nil {
 		return nil, err
 	}
+	for i, field := range fields {
+		fields[i] = filepath.ToSlash(filepathext.SmartJoin(dir, field))
+	}
 	return fields, nil
+}
+
+func isGlobSpace(c rune) bool {
+	return c == ' ' || c == '\t' || c == '\n' || c == '\r'
+}
+
+// prepareGlob makes a glob safe for field splitting. Unquoted, unescaped
+// whitespace is part of the pattern, so it is quoted; quoted text and escape
+// sequences are left alone. With winSep, a backslash is a path separator
+// (converted to '/') unless it escapes whitespace.
+func prepareGlob(g string, winSep bool) string {
+	var b strings.Builder
+	var quote rune
+	rs := []rune(g)
+	for i := 0; i < len(rs); i++ {
+		c := rs[i]
+		switch {
+		case c == '\\' && winSep:
+			if quote == 0 && i+1 < len(rs) && isGlobSpace(rs[i+1]) {
+				b.WriteRune(c)
+				i++
+				b.WriteRune(rs[i])
+			} else {
+				b.WriteByte('/')
+			}
+		case c == '\\' && quote != '\'':
+			b.WriteRune(c)
+			if i+1 < len(rs) {
+				i++
+				b.WriteRune(rs[i])
+			}
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+			b.WriteRune(c)
+		case c == '\'' || c == '"':
+			quote = c
+			b.WriteRune(c)
+		case isGlobSpace(c):
+			b.WriteString("'" + string(c) + "'")
+		default:
+			b.WriteRune(c)
+		}
+	}
+	return b.String()
 }
 
 // ExpandFields is a wrapper around [expand.Fields]. It will escape the input

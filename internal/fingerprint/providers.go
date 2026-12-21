@@ -63,18 +63,6 @@ func walkDirWithMVdan(ctx context.Context, dir string, globs []*ast.Glob) ([]dir
 			if err := ctx.Err(); err != nil {
 				return nil
 			}
-			fullPath := filepathext.SmartJoin(dir, gPattern.Glob)
-
-			// Parse variables first to resolve non-glob expansions (e.g. $HOME/file.txt)
-			p := syntax.NewParser()
-			var words []*syntax.Word
-			for w, err := range p.WordsSeq(strings.NewReader(fullPath)) {
-				if err != nil {
-					return err
-				}
-				words = append(words, w)
-			}
-
 			var entries []fs.DirEntry
 			if pattern.HasMeta(gPattern.Glob, 0) {
 				// Glob pattern: expand.Fields applies the actual shell glob matching
@@ -86,7 +74,7 @@ func walkDirWithMVdan(ctx context.Context, dir string, globs []*ast.Glob) ([]dir
 					},
 					GlobStar: true,
 				}
-				matchedPaths, err := expand.Fields(cfg, words...)
+				matchedPaths, err := mvdanGlob(cfg, dir, gPattern.Glob)
 				if err != nil {
 					return err
 				}
@@ -95,11 +83,17 @@ func walkDirWithMVdan(ctx context.Context, dir string, globs []*ast.Glob) ([]dir
 					return err
 				}
 			} else {
-				// Non-glob pattern (i.e. single file/directory).
-				var expandedWords []string
+				// Non-glob pattern (i.e. single file/directory). Only the pattern is parsed,
+				// so the directory is never interpreted by the shell. Literal, unlike
+				// Fields, does not split on whitespace or expand braces.
+				words, err := parseWords(execext.PrepareGlob(gPattern.Glob))
+				if err != nil {
+					return err
+				}
 				cfg := &expand.Config{
 					Env: expand.FuncEnviron(os.Getenv),
 				}
+				var expandedWords []string
 				for _, w := range words {
 					expr, err := expand.Literal(cfg, w)
 					if err != nil {
@@ -107,7 +101,7 @@ func walkDirWithMVdan(ctx context.Context, dir string, globs []*ast.Glob) ([]dir
 					}
 					expandedWords = append(expandedWords, expr)
 				}
-				expandedPath := strings.Join(expandedWords, " ")
+				expandedPath := filepathext.SmartJoin(dir, strings.Join(expandedWords, " "))
 
 				cleanPath := filepath.Clean(expandedPath)
 				fi, err := os.Stat(cleanPath)
@@ -132,11 +126,50 @@ func walkDirWithMVdan(ctx context.Context, dir string, globs []*ast.Glob) ([]dir
 	return results, nil
 }
 
+// mvdanGlob expands the glob g in dir. Quotes only group text, as they do for
+// the zglob backend, so wildcards in quoted text are still matched. Globs that
+// cannot be resolved to literal patterns (e.g. command substitution) are
+// expanded as shell words.
+func mvdanGlob(cfg *expand.Config, dir, g string) ([]string, error) {
+	patterns, err := execext.GlobPatterns(g)
+	if err != nil {
+		words, err := parseWords(execext.JoinGlob(dir, g))
+		if err != nil {
+			return nil, err
+		}
+		return expand.Fields(cfg, words...)
+	}
+	var matches []string
+	for _, p := range patterns {
+		words, err := parseWords(execext.JoinPattern(dir, p))
+		if err != nil {
+			return nil, err
+		}
+		fields, err := expand.Fields(cfg, words...)
+		if err != nil {
+			return nil, err
+		}
+		matches = append(matches, fields...)
+	}
+	return matches, nil
+}
+
+func parseWords(s string) ([]*syntax.Word, error) {
+	p := syntax.NewParser()
+	var words []*syntax.Word
+	for w, err := range p.WordsSeq(strings.NewReader(s)) {
+		if err != nil {
+			return nil, err
+		}
+		words = append(words, w)
+	}
+	return words, nil
+}
+
 func walkDirWithZglob(dir string, globs []*ast.Glob) ([]dirReadResult, bool, error) {
 	results := make([]dirReadResult, len(globs))
 	for i, g := range globs {
-		fullPath := filepathext.SmartJoin(dir, g.Glob)
-		patterns, err := execext.ExpandGlobPatterns(fullPath)
+		patterns, err := execext.ExpandGlobPatterns(dir, g.Glob)
 		if err != nil {
 			return nil, false, nil
 		}

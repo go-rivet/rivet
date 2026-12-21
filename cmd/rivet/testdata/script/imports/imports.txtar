@@ -1,0 +1,60 @@
+# A v42 root Taskfile can declare a namespace for all of its tasks.
+skip
+cd project 
+
+
+rivet --list-all
+stdout '\* hello'
+stdout '\* world'
+stdout '\* one:two:hello'
+stdout '\* one:two:world'
+
+rivet hello
+stdout 'hello from root namespace'
+stdout 'TASKFILE=.*/Taskfile\.yml'
+stdout 'USER_WORKING_DIR=.+'
+stdout 'ROOT_DIR=.+'
+stdout 'ROOT_TASKFILE=.*/Taskfile\.yml'
+stdout 'TASK=hello'
+stdout 'NAMESPACE='
+stdout 'TASKNAME=hello'
+
+rivet one:two:hello
+stdout 'hello from namespaced root'
+stdout 'TASK=one:two:hello'
+stdout 'NAMESPACE=one:two'
+stdout 'TASKNAME=hello'
+
+
+-- project/Taskfile.yml --
+version: 42
+imports:
+  - uri: ../import
+tasks:
+  hello:
+    cmds:
+      - echo hello from root namespace
+      - echo TASKFILE={{.TASKFILE}}
+      - echo USER_WORKING_DIR={{.USER_WORKING_DIR}}
+      - echo ROOT_DIR={{.ROOT_DIR}}
+      - echo ROOT_TASKFILE={{.ROOT_TASKFILE}}
+      - echo TASK={{.TASK}}
+      - echo NAMESPACE={{.NAMESPACE}}
+      - echo TASKNAME={{.TASKNAME}}
+  world:
+    cmds:
+      - echo world
+
+-- import/Taskfile.yml --
+version: 42
+namespace: one:two
+tasks:
+  hello:
+    cmds:
+      - echo hello from namespaced import
+      - echo TASK={{.TASK}}
+      - echo NAMESPACE={{.NAMESPACE}}
+      - echo TASKNAME={{.TASKNAME}}
+  world:
+    cmds:
+      - echo world from namespaced import

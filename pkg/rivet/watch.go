@@ -275,6 +275,7 @@ var ignorePaths = []string{
 }
 
 func ShouldIgnore(path string) bool {
+	path = filepath.ToSlash(path)
 	for _, p := range ignorePaths {
 		if strings.Contains(path, fmt.Sprintf("%s/", p)) || strings.HasSuffix(path, p) {
 			return true

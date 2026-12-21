@@ -57,6 +57,10 @@ func TestHTTPNode_CacheKey(t *testing.T) {
 		key := node.CacheKey()
 		assert.Equal(t, tt.expectedKey, key)
 	}
+
+	node, err := NewHTTPNode("https://example.com:8443/Taskfile.yml", "", false)
+	require.NoError(t, err)
+	assert.NotContains(t, node.CacheKey(), ":")
 }
 
 func TestBuildHTTPClient_Default(t *testing.T) {

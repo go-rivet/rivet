@@ -22,3 +22,11 @@ func TestScheme(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, "https", scheme)
 }
+
+func TestScheme_localPathNotAURL(t *testing.T) {
+	t.Parallel()
+
+	scheme, err := getScheme("100%/Taskfile.yml")
+	assert.NoError(t, err)
+	assert.Equal(t, "", scheme)
+}

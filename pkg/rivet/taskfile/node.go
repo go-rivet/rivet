@@ -67,6 +67,11 @@ func NewNode(
 	return node, err
 }
 
+// IsRemoteEntrypoint reports whether the entrypoint refers to a remote Taskfile.
+func IsRemoteEntrypoint(entrypoint string) bool {
+	return isRemoteEntrypoint(entrypoint)
+}
+
 func isRemoteEntrypoint(entrypoint string) bool {
 	scheme, _ := getScheme(entrypoint)
 	switch scheme {
@@ -80,6 +85,10 @@ func isRemoteEntrypoint(entrypoint string) bool {
 func getScheme(uri string) (string, error) {
 	u, err := gitutil.ParseGitURL(uri)
 	if u == nil {
+		// Local paths may not be valid URLs (e.g. a '%' or a ':' in a directory name).
+		if !strings.Contains(uri, "://") {
+			return "", nil
+		}
 		return "", err
 	}
 

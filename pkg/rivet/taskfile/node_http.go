@@ -181,5 +181,7 @@ func (node *HTTPNode) CacheKey() string {
 	if len(lastDir) > 1 {
 		prefix = fmt.Sprintf("%s.%s", lastDir, filename)
 	}
-	return fmt.Sprintf("http.%s.%s.%s", node.url.Host, prefix, checksum)
+	// The port separator is not valid in Windows file names.
+	host := strings.ReplaceAll(node.url.Host, ":", "_")
+	return fmt.Sprintf("http.%s.%s.%s", host, prefix, checksum)
 }

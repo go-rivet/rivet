@@ -5,13 +5,13 @@
 package main
 
 import (
-	"cmp"
 	"fmt"
 	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/go-rivet/rivet/pkg/rivet/errors"
+	"github.com/go-rivet/rivet/pkg/rivet/taskfile"
 )
 
 type Config struct {
@@ -46,7 +46,7 @@ type Config struct {
 	Global   bool   `sflag:"g" noenv:"true" doc:"Runs global Taskfile, from $HOME/{T,t}askfile.{yml,yaml}."`
 
 	// Sandbox flags
-	Sandbox string `doc:"Run in a sandboxed environment. [bwrap]."`
+	Sandbox string `doc:"Run in a sandboxed environment. [bwrap|docker]."`
 
 	// Watch flags
 	Watch    bool          `sflag:"w" noenv:"true" doc:"Enables watch of the given task."`
@@ -88,7 +88,20 @@ type Config struct {
 }
 
 func (c *Config) Adjust() {
-	c.Dir = cmp.Or(c.Dir, filepath.Dir(c.Taskfile))
+	// Stdin and remote Taskfiles have no directory of their own. A local entrypoint
+	// may be a Taskfile or a directory containing one.
+	if c.Dir == "" && !c.Global {
+		switch {
+		case c.Taskfile == "" || c.Taskfile == "-" || taskfile.IsRemoteEntrypoint(c.Taskfile):
+			c.Dir = "."
+		default:
+			if info, err := os.Stat(c.Taskfile); err == nil && info.IsDir() {
+				c.Dir = c.Taskfile
+			} else {
+				c.Dir = filepath.Dir(c.Taskfile)
+			}
+		}
+	}
 	if c.SuperDry {
 		c.Dry = true
 	}

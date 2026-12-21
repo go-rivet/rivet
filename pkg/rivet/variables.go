@@ -308,9 +308,11 @@ func globMatches(dir string, globs []*ast.Glob) ([]string, error) {
 		return nil, err
 	}
 	for i, file := range files {
-		if files[i], err = filepath.Rel(dir, file); err != nil {
+		rel, err := filepath.Rel(dir, file)
+		if err != nil {
 			return nil, err
 		}
+		files[i] = filepath.ToSlash(rel)
 	}
 	return files, nil
 }
@@ -368,6 +370,8 @@ func transformPairs(dir string, transform *ast.Transform, location *ast.Location
 		if err != nil {
 			return nil, err
 		}
+		// Patterns are written with forward slashes on every platform.
+		relPath = filepath.ToSlash(relPath)
 
 		// If wildcardIdx was found, validate and extract stem text
 		var yieldPath string

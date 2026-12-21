@@ -1,0 +1,10 @@
+version: 42
+
+imports:
+  - uri: common/util
+    as: util
+    headers:
+      Authorization: "Bearer ${TOKEN}"
+    vars:
+      foo: bar
+      

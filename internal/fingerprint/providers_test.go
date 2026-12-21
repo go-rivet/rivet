@@ -95,6 +95,47 @@ func TestWalkDirWithZglobFallsBackForUnsupportedShellSyntax(t *testing.T) {
 	}
 }
 
+func TestWalkDirBackendsHandleShellSyntaxInDir(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "Prog (x86) & co")
+	for _, name := range []string{"src/a.c", "out.txt", "two  spaces.txt"} {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cases := map[string]string{
+		"'src/*.c'":       "a.c",
+		`"src/*.c"`:       "a.c",
+		"src/*.c":         "a.c",
+		"out.txt":         "out.txt",
+		"two  spaces.txt": "two  spaces.txt",
+	}
+	backends := map[string]func() ([]dirReadResult, error){}
+	for glob := range cases {
+		patterns := []*ast.Glob{{Glob: glob}}
+		backends["mvdan "+glob] = func() ([]dirReadResult, error) {
+			return walkDirWithMVdan(context.Background(), dir, patterns)
+		}
+		backends["zglob "+glob] = func() ([]dirReadResult, error) {
+			got, _, err := walkDirWithZglob(dir, patterns)
+			return got, err
+		}
+	}
+	for name, walk := range backends {
+		glob := name[len("mvdan "):]
+		got, err := walk()
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if names := entryNames(got[0].entries); !slices.Equal(names, []string{cases[glob]}) {
+			t.Errorf("%s: entries = %v, want [%s]", name, names, cases[glob])
+		}
+	}
+}
+
 func entryNames(entries []os.DirEntry) []string {
 	names := make([]string, 0, len(entries))
 	for _, entry := range entries {

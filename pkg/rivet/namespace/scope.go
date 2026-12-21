@@ -14,6 +14,7 @@ import (
 	"github.com/go-rivet/rivet/internal/filepathext"
 	"github.com/go-rivet/rivet/internal/templater"
 	"github.com/go-rivet/rivet/internal/version"
+	"github.com/go-rivet/rivet/pkg/rivet/taskfile"
 	"github.com/go-rivet/rivet/pkg/rivet/taskfile/ast"
 )
 
@@ -51,18 +52,26 @@ type SpecialParams struct {
 	Alias string
 }
 
+// rootTaskfile returns the root Taskfile location. Remote locations are not paths and are kept as is.
+func rootTaskfile(p SpecialParams) string {
+	if taskfile.IsRemoteEntrypoint(p.Entrypoint) {
+		return p.Entrypoint
+	}
+	return filepath.ToSlash(filepathext.SmartJoin(p.RootDir, p.Entrypoint))
+}
+
 // SpecialVars returns the special vars for a task.
 func SpecialVars(p SpecialParams, task *ast.Task) map[string]any {
 	vars := map[string]any{
 		"RIVET_EXE":        filepath.ToSlash(os.Args[0]),
 		"RIVET_VERSION":    version.GetVersion(),
-		"ROOT_DIR":         p.RootDir,
-		"ROOT_TASKFILE":    filepathext.SmartJoin(p.RootDir, p.Entrypoint),
+		"ROOT_DIR":         filepath.ToSlash(p.RootDir),
+		"ROOT_TASKFILE":    rootTaskfile(p),
 		"TASK_EXE":         filepath.ToSlash(os.Args[0]),
 		"TASK_VERSION":     version.GetVersion(),
 		"TASKFILE":         "",
 		"TASKFILE_DIR":     "",
-		"USER_WORKING_DIR": p.UserWorkingDir,
+		"USER_WORKING_DIR": filepath.ToSlash(p.UserWorkingDir),
 		// Task related.
 		"ALIAS":     p.Alias,
 		"NAMESPACE": "",
